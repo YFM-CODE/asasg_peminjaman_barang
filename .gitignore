@@ -1,0 +1,48 @@
+# Environment & secrets (jangan push kredensial lokal)
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+!.env.example
+!backend/.env.example
+
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/vendor/
+
+# Build & TypeScript cache
+dist/
+dist-ssr/
+frontend/dist/
+frontend/dist-ssr/
+*.tsbuildinfo
+
+# Runtime storage, cache & logs
+backend/storage/rate_limits/*
+!backend/storage/rate_limits/.gitkeep
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.cache
+*.tmp
+
+# OS generated files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editor & IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
