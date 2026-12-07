@@ -1,6 +1,22 @@
+<div align="center">
+
 # Sistem Peminjaman & Inventaris Barang Lab RPL
 
-Aplikasi web manajemen inventaris, peminjaman, pengembalian, barcode per unit, dan sistem denda untuk Laboratorium Rekayasa Perangkat Lunak (SMK PGRI 2 Ponorogo).
+**Aplikasi Manajemen Inventaris, Barcode Code 128 Per Unit, Peminjaman, Pengembalian & Sistem Denda**  
+*Laboratorium Rekayasa Perangkat Lunak · SMK PGRI 2 Ponorogo*
+
+![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=for-the-badge&logo=php&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=0f172a)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-InnoDB-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![Status](https://img.shields.io/badge/Role%20Admin-Ready-16A34A?style=for-the-badge)
+
+[Teknologi](#teknologi-utama) · [Struktur Proyek](#struktur-proyek) · [Fitur Admin](#fitur-role-admin) · [Skema Database](#skema-database-db_peminjaman_barang) · [Endpoint API](#ringkasan-endpoint-api) · [Cara Menjalankan](#cara-menjalankan-di-lokal-windows)
+
+</div>
+
+---
 
 Dibangun dengan arsitektur terpisah (*decoupled*): **REST API Backend PHP 8 OOP (Clean Architecture)** + **Frontend React, TypeScript & Vite** di atas database **MySQL / MariaDB**.
 
