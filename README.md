@@ -51,7 +51,7 @@ asasg_xiirpl2_peminjaman_barang/
 │   │   ├── Repositories/               # Akses data berbasis Prepared Statements
 │   │   ├── Filters/                    # Pencarian, filter multi-nilai, rentang tanggal, sorting aman
 │   │   ├── Handlers/                   # Logika bisnis, upload foto barang, & orkestrasi ekspor
-│   │   ├── Exports/                    # BarangExport & LaporanPeminjamanExport (dengan Total Periode)
+│   │   ├── Exports/                    # BarangExport, LaporanPeminjamanExport, StrukExport, BarcodeLabelsExport
 │   │   ├── Providers/                  # AppServiceProvider (binding Interface -> Repository)
 │   │   └── Http/
 │   │       ├── Controllers/            # REST API Controllers (termasuk BackupController, PetugasController, PeminjamController)
@@ -101,15 +101,15 @@ asasg_xiirpl2_peminjaman_barang/
   - CRUD barang dengan **auto-generate kode urut (`gap-reuse`)** serta **upload/ganti/hapus foto barang**.
   - Setiap stok unit otomatis memiliki **kode & barcode Code 128 unik** (`BRG-001-01` s.d. `BRG-001-10`).
   - **Halaman Detail Barang (`/admin/barang/:id`):** Foto penuh, info barang, statistik stok, daftar seluruh unit barcode (dengan pagination), riwayat peminjaman + Total Denda, serta tombol *Kelola Unit* & *Cetak Label*.
-  - **Cek Barcode Cepat (`F2`)** lewat Scanner USB maupun Kamera browser, **Cetak Label Stiker A4**, dan ekspor **Excel (`.xlsx`) / PDF (`.pdf`)**.
-- **Peminjaman, Laporan Periode & Struk (`peminjaman`):** CRUD peminjaman (maks **3 peminjaman aktif**), **Setujui** (`FOR UPDATE`), **Tolak** dengan alasan, filter tanggal/tombol cepat **Hari Ini**, ringkasan **Total Denda Periode**, **Cetak Ulang Struk**, serta export **Excel & PDF** lengkap dengan baris `TOTAL PERIODE`.
+  - **Cek Barcode Cepat (`F2`)** lewat Scanner USB maupun Kamera browser, **Cetak Label Stiker A4** & **Unduh PDF**, serta ekspor **Excel (`.xlsx`) / PDF (`.pdf`)**.
+- **Peminjaman, Laporan Periode & Struk (`peminjaman`):** CRUD peminjaman (maks **3 peminjaman aktif**), **Setujui** (`FOR UPDATE`), **Tolak** dengan alasan, filter tanggal/tombol cepat **Hari Ini**, ringkasan **Total Denda Periode**, **Cetak Ulang Struk (Thermal / A5)** & **Unduh PDF**, serta export **Excel & PDF** lengkap dengan baris `TOTAL PERIODE`.
 - **Pengembalian (`pengembalian`):** CRUD pengembalian dengan **kalkulator denda live** (`Rp2.000/hari/unit`), KPI strip **Total Denda**, filter tanggal **Hari Ini**, serta trigger `trg_pengembalian_ai` untuk pemulihan stok otomatis.
 - **Sistem Denda & Pelunasan:** Ringkasan KPI, **Rekap Denda per Peminjam**, pelunasan 1 klik, penyesuaian nominal/catatan, dan status pelunasan pada struk.
-- **Log Aktivitas & Backup `.sql`:** Audit trail gabungan trigger SQL + aksi operasional, serta tombol **Unduh Backup .sql** lengkap (struktur, data, view, function, stored procedure, trigger).
+- **Log Aktivitas, Backup & Restore `.sql`:** Audit trail gabungan trigger SQL + aksi operasional, tombol **Unduh Backup .sql** lengkap (struktur, data, view, function, stored procedure, trigger), serta tombol **Restore .sql** dengan modal konfirmasi keamanan (`RESTORE`).
 
 ### 2. Role Petugas (`/petugas`)
 - **Dashboard Loket:** Pantau pengajuan menunggu, peminjaman aktif, keterlambatan, dan ringkasan denda.
-- **Loket Transaksi & Serah-Terima (`/petugas/transaksi`):** Setujui/Tolak pengajuan, proses pengembalian + kalkulator denda live, cetak struk, filter tanggal / **Hari Ini**, ringkasan **Total Denda Periode**, serta export laporan **Excel & PDF**.
+- **Loket Transaksi & Serah-Terima (`/petugas/transaksi`):** Setujui/Tolak pengajuan, proses pengembalian + kalkulator denda live, cetak struk & **Unduh PDF**, filter tanggal / **Hari Ini**, ringkasan **Total Denda Periode**, serta export laporan **Excel & PDF**.
 - **Loket Denda (`/petugas/denda`):** Pantau tagihan denda siswa dan catat pelunasan denda.
 - **Cek Stok, Scan & Detail Barang (`/petugas/barang` & `/petugas/barang/:id`):** Cek stok *read-only*, scan barcode USB/Kamera (`F2`), lihat detail foto & seluruh unit barcode + riwayat peminjaman, serta export inventaris **Excel & PDF**.
 
@@ -117,7 +117,7 @@ asasg_xiirpl2_peminjaman_barang/
 - **Dashboard Saya:** Info kuota pinjaman aktif (`maks 3`), status tunggakan denda, dan status kelayakan pinjam.
 - **Katalog & Detail Alat (`/peminjam/katalog` & `/peminjam/katalog/:id`):** Lihat daftar alat beserta foto thumbnail, buka halaman detail alat (foto, keterangan, stok, dan daftar unit barcode *read-only*), serta ajukan peminjaman mandiri.
   - **Aturan Blokir Sampai Lunas:** Peminjam yang masih memiliki denda `belum_lunas` otomatis **diblokir** dari pengajuan pinjaman baru hingga denda dilunasi.
-- **Riwayat, Denda & Laporan Pribadi (`/peminjam/riwayat`):** Isolasi data ketat anti-IDOR per akun sesi, filter status & tanggal (**Hari Ini**), **Total Denda Periode**, batalkan pengajuan `menunggu`, cetak bukti struk pribadi, dan export laporan pribadi **Excel & PDF**.
+- **Riwayat, Denda & Laporan Pribadi (`/peminjam/riwayat`):** Isolasi data ketat anti-IDOR per akun sesi, filter status & tanggal (**Hari Ini**), **Total Denda Periode**, batalkan pengajuan `menunggu`, cetak bukti struk pribadi (Thermal / A5 / **Unduh PDF**), dan export laporan pribadi **Excel & PDF**.
 
 ---
 
@@ -222,11 +222,11 @@ Semua endpoint berikut menggunakan prefix `/api` dan dikawal `UserRole` RBAC di 
 | **Dashboard** | `GET /api/dashboard` (admin), `GET /api/petugas/dashboard` (petugas/admin), `GET /api/peminjam/dashboard` (peminjam) |
 | **Users** | `GET/POST /api/users`, `GET/PUT/DELETE /api/users/{id}` |
 | **Kategori** | `GET/POST /api/kategori`, `PUT/DELETE /api/kategori/{id}` |
-| **Barang, Foto & Unit** | `GET/POST /api/barang`, `GET/PUT/DELETE /api/barang/{id}`, `GET /api/barang/next-code`, `GET /api/barang/lookup?code=...`, `GET /api/barang/{id}/units`, `GET /api/barang/{id}/riwayat`, `DELETE /api/barang/units/{idUnit}`, `POST/DELETE /api/barang/{id}/gambar`, `GET /api/barang/export/{excel\|pdf}` |
-| **Transaksi & Struk** | `GET/POST /api/transaksi`, `PUT/DELETE /api/transaksi/{id}`, `POST /api/transaksi/{id}/approve`, `POST /api/transaksi/{id}/reject`, `GET /api/transaksi/{id}/struk`, `GET /api/transaksi/export/{excel\|pdf}` |
+| **Barang, Foto & Unit** | `GET/POST /api/barang`, `GET/PUT/DELETE /api/barang/{id}`, `GET /api/barang/next-code`, `GET /api/barang/lookup?code=...`, `GET /api/barang/{id}/units`, `GET /api/barang/{id}/riwayat`, `DELETE /api/barang/units/{idUnit}`, `POST/DELETE /api/barang/{id}/gambar`, `GET /api/barang/labels/pdf`, `GET /api/barang/export/{excel\|pdf}` |
+| **Transaksi & Struk** | `GET/POST /api/transaksi`, `PUT/DELETE /api/transaksi/{id}`, `POST /api/transaksi/{id}/approve`, `POST /api/transaksi/{id}/reject`, `GET /api/transaksi/{id}/struk`, `GET /api/transaksi/{id}/struk/pdf`, `GET /api/transaksi/export/{excel\|pdf}` |
 | **Pengembalian & Denda** | `GET/POST /api/pengembalian`, `PUT/DELETE /api/pengembalian/{id}`, `GET /api/denda/summary`, `POST /api/denda/{id}/bayar` |
-| **Portal Peminjam** | `GET/POST /api/peminjam/peminjaman`, `DELETE /api/peminjam/peminjaman/{id}`, `GET /api/peminjam/peminjaman/{id}/struk`, `GET /api/peminjam/peminjaman/export/{excel\|pdf}`, `GET /api/peminjam/denda` |
-| **Log & Backup** | `GET /api/log-aktivitas`, `GET /api/backup/sql` |
+| **Portal Peminjam** | `GET/POST /api/peminjam/peminjaman`, `DELETE /api/peminjam/peminjaman/{id}`, `GET /api/peminjam/peminjaman/{id}/struk`, `GET /api/peminjam/peminjaman/{id}/struk/pdf`, `GET /api/peminjam/peminjaman/export/{excel\|pdf}`, `GET /api/peminjam/denda` |
+| **Log, Backup & Restore** | `GET /api/log-aktivitas`, `GET /api/backup/sql`, `POST /api/backup/restore` |
 
 ---
 
