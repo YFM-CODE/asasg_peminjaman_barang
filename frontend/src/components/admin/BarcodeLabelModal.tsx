@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { FileText, Printer } from 'lucide-react';
 import type { Barang, BarangUnitItem } from '../../types';
 import { adminApi } from '../../services/api';
 import { Modal } from '../ui/Modal';
@@ -81,6 +81,8 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ open, item
     }, 300);
   };
 
+  const pdfUrl = items.length > 0 ? `/api/barang/labels/pdf?ids=${items.map((i) => i.id_barang).join(',')}` : '#';
+
   return (
     <Modal open={open} title="Cetak Label Barcode Per Unit (Code 128)" onClose={onClose} size="lg">
       <div
@@ -97,10 +99,18 @@ export const BarcodeLabelModal: React.FC<BarcodeLabelModalProps> = ({ open, item
         <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
           Total stiker unik sesuai stok unit: <strong>{labels.length} label berbeda</strong>
         </div>
-        <PrimaryButton onClick={handlePrint} disabled={loading || labels.length === 0}>
-          <Printer size={16} />
-          Cetak Semua ({labels.length} stiker)
-        </PrimaryButton>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {items.length > 0 && (
+            <a href={pdfUrl} className="btn btn-secondary">
+              <FileText size={16} />
+              Unduh PDF
+            </a>
+          )}
+          <PrimaryButton onClick={handlePrint} disabled={loading || labels.length === 0}>
+            <Printer size={16} />
+            Cetak Semua ({labels.length} stiker)
+          </PrimaryButton>
+        </div>
       </div>
 
       {loading ? (

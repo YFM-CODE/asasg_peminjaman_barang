@@ -5,6 +5,7 @@ use App\Contracts\BarangInterface;
 use App\Contracts\KategoriInterface;
 use App\Contracts\PeminjamanInterface;
 use App\Contracts\PengembalianInterface;
+use App\Exports\StrukExport;
 use App\Filters\BarangFilter;
 use App\Filters\PeminjamanFilter;
 use App\Handlers\PeminjamHandler;
@@ -12,6 +13,7 @@ use App\Http\Requests\AjukanPeminjamanRequest;
 use Core\Api;
 use Core\Auth;
 use Core\Database;
+use Core\Pdf;
 use Core\Request;
 use Core\Response;
 
@@ -87,6 +89,13 @@ final class PeminjamController
     {
         $detail = $this->handler->getStruk($id);
         Api::response($detail, 'Bukti transaksi berhasil dimuat.', Response::HTTP_OK);
+    }
+
+    public function strukPdf(int $id): void
+    {
+        $detail = $this->handler->getStruk($id);
+        $export = new StrukExport($detail);
+        Pdf::download($export, 'bukti-peminjaman-' . $id . '-' . date('Ymd-His') . '.pdf', $export->title());
     }
 
     public function denda(): void

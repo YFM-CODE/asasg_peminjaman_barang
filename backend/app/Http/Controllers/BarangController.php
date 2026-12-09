@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 
 use App\Contracts\BarangInterface;
 use App\Contracts\PeminjamanInterface;
+use App\Exports\BarcodeLabelsExport;
 use App\Filters\BarangFilter;
 use App\Handlers\BarangHandler;
 use App\Http\Requests\StoreBarangRequest;
@@ -10,6 +11,7 @@ use App\Http\Requests\UpdateBarangRequest;
 use Core\Api;
 use Core\Database;
 use Core\DatabaseException;
+use Core\Pdf;
 use Core\Request;
 use Core\Response;
 
@@ -177,5 +179,47 @@ final class BarangController
     public function exportPdf(Request $request): void
     {
         $this->handler->exportPdf(new BarangFilter($request));
+    }
+
+    public function labelsPdf(Request $request): void
+    {
+        $rawIds = (string) $request->query('ids', '');
+        $ids = array_values(array_filter(array_map('intval', explode(',', $rawIds)), static fn (int $id): bool => $id > 0));
+
+        $rows = [];
+        $no = 1;
+        foreach ($ids as $idBarang) {
+            $barang = $this->barangInterface->find($idBarang);
+            if ($barang === null) {
+                continue;
+            }
+            $units = $this->handler->getUnits($idBarang);
+            if ($units !== []) {
+                foreach ($units as $u) {
+                    $rows[] = [
+                        'no' => $no++,
+                        'barcode_unit' => $u['barcode_unit'] ?: $u['kode_unit'],
+                        'kode_barang' => $barang['kode_barang'],
+                        'nama_barang' => $barang['nama_barang'],
+                        'nama_kategori' => $barang['nama_kategori'],
+                        'kondisi' => $u['kondisi'] ?? $barang['kondisi'],
+                        'status' => $u['status'] ?? 'tersedia',
+                    ];
+                }
+            } else {
+                $rows[] = [
+                    'no' => $no++,
+                    'barcode_unit' => $barang['barcode'] ?: $barang['kode_barang'],
+                    'kode_barang' => $barang['kode_barang'],
+                    'nama_barang' => $barang['nama_barang'],
+                    'nama_kategori' => $barang['nama_kategori'],
+                    'kondisi' => $barang['kondisi'],
+                    'status' => 'tersedia',
+                ];
+            }
+        }
+
+        $export = new BarcodeLabelsExport($rows);
+        Pdf::download($export, 'label-barcode-unit-' . date('Ymd-His') . '.pdf', $export->title());
     }
 }

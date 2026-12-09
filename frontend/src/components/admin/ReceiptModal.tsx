@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Printer } from 'lucide-react';
+import { FileText, Printer } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import type { StrukTransaksi } from '../../types';
 import { Modal } from '../ui/Modal';
 import { BarcodeSvg } from '../ui/BarcodeSvg';
@@ -22,7 +23,14 @@ function formatRupiah(amount: number): string {
 }
 
 export const ReceiptModal: React.FC<ReceiptModalProps> = ({ open, struk, loading, onClose }) => {
+  const { user } = useAuth();
   const [paperMode, setPaperMode] = useState<'80mm' | 'a5'>('80mm');
+
+  const pdfUrl = struk
+    ? user?.role === 'peminjam'
+      ? `/api/peminjam/peminjaman/${struk.id_peminjaman}/struk/pdf`
+      : `/api/transaksi/${struk.id_peminjaman}/struk/pdf`
+    : '#';
 
   const handlePrint = () => {
     document.body.classList.add('printing-receipt');
@@ -69,10 +77,16 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ open, struk, loading
                 Format A5 / Surat
               </SecondaryButton>
             </div>
-            <PrimaryButton onClick={handlePrint}>
-              <Printer size={16} />
-              Cetak Struk
-            </PrimaryButton>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <a href={pdfUrl} className="btn btn-secondary">
+                <FileText size={16} />
+                Unduh PDF
+              </a>
+              <PrimaryButton onClick={handlePrint}>
+                <Printer size={16} />
+                Cetak Struk
+              </PrimaryButton>
+            </div>
           </div>
 
           <div id="receipt-print-area" className={`receipt-sheet mode-${paperMode}`}>

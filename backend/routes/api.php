@@ -55,6 +55,7 @@ return static function (Router $router): void {
         $r->get('/barang/lookup', [BarangController::class, 'lookup'], [UserRole::ADMIN, UserRole::PETUGAS]);
         $r->get('/barang/export/excel', [BarangController::class, 'exportExcel'], [UserRole::ADMIN, UserRole::PETUGAS]);
         $r->get('/barang/export/pdf', [BarangController::class, 'exportPdf'], [UserRole::ADMIN, UserRole::PETUGAS]);
+        $r->get('/barang/labels/pdf', [BarangController::class, 'labelsPdf'], [UserRole::ADMIN]);
         $r->delete('/barang/units/{idUnit}', [BarangController::class, 'destroyUnit'], [UserRole::ADMIN]);
         $r->get('/barang', [BarangController::class, 'index'], [UserRole::ADMIN, UserRole::PETUGAS, UserRole::PEMINJAM]);
         $r->get('/barang/{id}/units', [BarangController::class, 'units'], [UserRole::ADMIN, UserRole::PETUGAS, UserRole::PEMINJAM]);
@@ -75,6 +76,7 @@ return static function (Router $router): void {
         $r->post('/transaksi/{id}/approve', [TransaksiController::class, 'approve'], [UserRole::ADMIN, UserRole::PETUGAS]);
         $r->post('/transaksi/{id}/reject', [TransaksiController::class, 'reject'], [UserRole::ADMIN, UserRole::PETUGAS]);
         $r->delete('/transaksi/{id}', [TransaksiController::class, 'destroy'], [UserRole::ADMIN]);
+        $r->get('/transaksi/{id}/struk/pdf', [TransaksiController::class, 'strukPdf'], [UserRole::ADMIN, UserRole::PETUGAS]);
         $r->get('/transaksi/{id}/struk', [TransaksiController::class, 'struk'], [UserRole::ADMIN, UserRole::PETUGAS]);
 
         // 7. Operasional Pengembalian & Sistem Denda (Proses/Bayar: Admin & Petugas, Ubah/Hapus: HANYA ADMIN)
@@ -91,11 +93,13 @@ return static function (Router $router): void {
         $r->get('/peminjam/peminjaman', [PeminjamController::class, 'index'], [UserRole::PEMINJAM]);
         $r->post('/peminjam/peminjaman', [PeminjamController::class, 'store'], [UserRole::PEMINJAM]);
         $r->delete('/peminjam/peminjaman/{id}', [PeminjamController::class, 'destroy'], [UserRole::PEMINJAM]);
+        $r->get('/peminjam/peminjaman/{id}/struk/pdf', [PeminjamController::class, 'strukPdf'], [UserRole::PEMINJAM]);
         $r->get('/peminjam/peminjaman/{id}/struk', [PeminjamController::class, 'struk'], [UserRole::PEMINJAM]);
         $r->get('/peminjam/denda', [PeminjamController::class, 'denda'], [UserRole::PEMINJAM]);
 
-        // 9. Audit Log Aktivitas & Backup SQL (HANYA ADMIN)
+        // 9. Audit Log Aktivitas & Backup/Restore SQL (HANYA ADMIN)
         $r->get('/log-aktivitas', [LogAktivitasController::class, 'index'], [UserRole::ADMIN]);
         $r->get('/backup/sql', [BackupController::class, 'downloadSql'], [UserRole::ADMIN]);
+        $r->post('/backup/restore', [BackupController::class, 'restoreSql'], [UserRole::ADMIN]);
     });
 };
