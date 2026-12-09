@@ -170,10 +170,18 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
 
-  // Log Aktivitas & Backup SQL
+  // Log Aktivitas & Backup/Restore SQL
   getLogs: (params: Record<string, string | number | undefined>) =>
     request<LogAktivitas[]>(`/api/log-aktivitas${buildQueryString(params)}`),
   backupSqlUrl: () => '/api/backup/sql',
+  restoreSql: (file: File) => {
+    const formData = new FormData();
+    formData.append('sql_file', file);
+    return request<{ filename: string; executed_statements: number }>('/api/backup/restore', {
+      method: 'POST',
+      body: formData,
+    });
+  },
 };
 
 export const petugasApi = {

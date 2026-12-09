@@ -2,8 +2,11 @@
 namespace App\Http\Controllers;
 
 use App\Contracts\LogAktivitasInterface;
+use Core\Api;
 use Core\Auth;
 use Core\Database;
+use Core\Response;
+use RuntimeException;
 
 /**
  * Generator Backup SQL (.sql) murni PHP via koneksi MySQLi aktif
@@ -154,5 +157,184 @@ final class BackupController
 
         echo $sqlDump;
         exit;
+    }
+
+    public function restoreSql(): void
+    {
+        $file = $_FILES['sql_file'] ?? [];
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('File backup .sql wajib dipilih dan diunggah dengan benar.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $origName = (string) ($file['name'] ?? '');
+        $tmpPath = (string) ($file['tmp_name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+
+        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+            throw new RuntimeException('Berkas unggahan tidak valid.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if (strtolower(pathinfo($origName, PATHINFO_EXTENSION)) !== 'sql') {
+            throw new RuntimeException('Format file harus berekstensi .sql.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if ($size <= 0 || $size > 10 * 1024 * 1024) {
+            throw new RuntimeException('Ukuran file .sql maksimal 10 MB.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $rawSql = (string) file_get_contents($tmpPath);
+        if (str_starts_with($rawSql, "\xEF\xBB\xBF")) {
+            $rawSql = substr($rawSql, 3);
+        }
+        if (str_contains($rawSql, "\0")) {
+            throw new RuntimeException('File .sql mengandung karakter biner tidak valid.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $statements = $this->parseSqlStatements($rawSql);
+        if ($statements === []) {
+            throw new RuntimeException('Tidak ada perintah SQL yang valid di dalam file tersebut.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $conn = $this->db->connection();
+        $executed = 0;
+
+        $conn->query('SET FOREIGN_KEY_CHECKS = 0');
+        try {
+            foreach ($statements as $index => $statement) {
+                if ($conn->query($statement) === false) {
+                    $num = $index + 1;
+                    $err = $conn->error !== '' ? $conn->error : 'Kesalahan sintaks atau eksekusi SQL.';
+                    throw new RuntimeException(
+                        "Restore gagal pada perintah ke-{$num}: {$err}",
+                        Response::HTTP_UNPROCESSABLE_ENTITY
+                    );
+                }
+                $executed++;
+            }
+        } finally {
+            $conn->query('SET FOREIGN_KEY_CHECKS = 1');
+        }
+
+        try {
+            $this->logAktivitasInterface->record(
+                $this->auth->id(),
+                'RESTORE DATABASE SQL',
+                "Admin me-restore database dari file {$origName} ({$executed} perintah SQL)"
+            );
+        } catch (\Throwable) {
+            // Abaikan jika skrip SQL kustom belum memiliki tabel log_aktivitas
+        }
+
+        Api::response(
+            [
+                'filename' => $origName,
+                'executed_statements' => $executed,
+            ],
+            "Database berhasil di-restore dari {$origName} ({$executed} perintah SQL dijalankan).",
+            Response::HTTP_OK
+        );
+    }
+
+    /** @return array<int, string> */
+    private function parseSqlStatements(string $sql): array
+    {
+        $sql = str_replace(["\r\n", "\r"], "\n", $sql);
+        $lines = explode("\n", $sql);
+
+        $statements = [];
+        $buffer = '';
+        $delimiter = ';';
+        $inSingle = false;
+        $inDouble = false;
+        $inBacktick = false;
+        $inBlockComment = false;
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if (!$inSingle && !$inDouble && !$inBacktick && !$inBlockComment) {
+                if ($trimmed === '' || str_starts_with($trimmed, '--') || str_starts_with($trimmed, '#')) {
+                    continue;
+                }
+                if (preg_match('/^DELIMITER\s+(\S+)\s*$/i', $trimmed, $m) === 1) {
+                    if (trim($buffer) !== '') {
+                        $statements[] = trim($buffer);
+                        $buffer = '';
+                    }
+                    $delimiter = $m[1];
+                    continue;
+                }
+            }
+
+            $chunk = $line . "\n";
+            $len = strlen($chunk);
+            $delimLen = strlen($delimiter);
+
+            for ($i = 0; $i < $len; $i++) {
+                $ch = $chunk[$i];
+                $next = ($i + 1 < $len) ? $chunk[$i + 1] : '';
+
+                if ($inBlockComment) {
+                    if ($ch === '*' && $next === '/') {
+                        $inBlockComment = false;
+                        $i++;
+                    }
+                    continue;
+                }
+
+                if (!$inSingle && !$inDouble && !$inBacktick) {
+                    if ($ch === '/' && $next === '*') {
+                        if (($i + 2 < $len) && $chunk[$i + 2] === '!') {
+                            // Pertahankan conditional comment MySQL /*! ... */
+                            $buffer .= $ch;
+                            continue;
+                        }
+                        $inBlockComment = true;
+                        $i++;
+                        continue;
+                    }
+                    if ($ch === '-' && $next === '-' && (($i + 2 >= $len) || $chunk[$i + 2] === ' ' || $chunk[$i + 2] === "\t" || $chunk[$i + 2] === "\n")) {
+                        break;
+                    }
+                    if ($ch === '#') {
+                        break;
+                    }
+                    if ($delimLen > 0 && substr($chunk, $i, $delimLen) === $delimiter) {
+                        $stmt = trim($buffer);
+                        if ($stmt !== '') {
+                            $statements[] = $stmt;
+                        }
+                        $buffer = '';
+                        $i += $delimLen - 1;
+                        continue;
+                    }
+                }
+
+                if ($ch === '\\' && ($inSingle || $inDouble)) {
+                    $buffer .= $ch;
+                    if ($i + 1 < $len) {
+                        $buffer .= $chunk[$i + 1];
+                        $i++;
+                    }
+                    continue;
+                }
+
+                if ($ch === "'" && !$inDouble && !$inBacktick) {
+                    $inSingle = !$inSingle;
+                } elseif ($ch === '"' && !$inSingle && !$inBacktick) {
+                    $inDouble = !$inDouble;
+                } elseif ($ch === '`' && !$inSingle && !$inDouble) {
+                    $inBacktick = !$inBacktick;
+                }
+
+                $buffer .= $ch;
+            }
+        }
+
+        $tail = trim($buffer);
+        if ($tail !== '') {
+            $statements[] = $tail;
+        }
+
+        return $statements;
     }
 }

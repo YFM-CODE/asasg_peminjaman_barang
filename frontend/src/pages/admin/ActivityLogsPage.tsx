@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Database } from 'lucide-react';
+import { AlertTriangle, Database, Upload } from 'lucide-react';
 import { AuthenticatedLayout } from '../../layouts/AuthenticatedLayout';
 import { adminApi, ApiError } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -7,6 +7,10 @@ import type { LogAktivitas, PaginationMeta } from '../../types';
 import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
 import { Badge } from '../../components/ui/Badge';
+import { Modal } from '../../components/ui/Modal';
+import { InputLabel } from '../../components/ui/InputLabel';
+import { SecondaryButton } from '../../components/ui/SecondaryButton';
+import { DangerButton } from '../../components/ui/DangerButton';
 import { TextInput } from '../../components/ui/TextInput';
 
 export const ActivityLogsPage: React.FC = () => {
@@ -21,6 +25,11 @@ export const ActivityLogsPage: React.FC = () => {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
+
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [sqlFile, setSqlFile] = useState<File | null>(null);
+  const [confirmWord, setConfirmWord] = useState('');
+  const [restoring, setRestoring] = useState(false);
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -56,6 +65,27 @@ export const ActivityLogsPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const handleRestoreSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sqlFile || confirmWord.trim().toUpperCase() !== 'RESTORE') {
+      return;
+    }
+    setRestoring(true);
+    try {
+      const res = await adminApi.restoreSql(sqlFile);
+      notify('success', res.message);
+      setRestoreOpen(false);
+      setSqlFile(null);
+      setConfirmWord('');
+      setPage(1);
+      await fetchLogs();
+    } catch (err) {
+      notify('danger', err instanceof ApiError ? err.message : 'Gagal me-restore database.');
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   const columns: Column<LogAktivitas>[] = [
     { key: 'id', header: 'ID', render: (l) => <code>#{l.id_log}</code> },
     { key: 'waktu', header: 'Waktu', render: (l) => <span style={{ whiteSpace: 'nowrap' }}>{l.waktu}</span> },
@@ -87,10 +117,23 @@ export const ActivityLogsPage: React.FC = () => {
       <div className="card">
         <div className="card-header">
           <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Audit Trail Aktivitas Backend &amp; Trigger SQL</div>
-          <a href={adminApi.backupSqlUrl()} className="btn btn-primary btn-sm">
-            <Database size={14} />
-            Unduh Backup .sql
-          </a>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <SecondaryButton
+              size="sm"
+              onClick={() => {
+                setSqlFile(null);
+                setConfirmWord('');
+                setRestoreOpen(true);
+              }}
+            >
+              <Upload size={14} />
+              Restore .sql
+            </SecondaryButton>
+            <a href={adminApi.backupSqlUrl()} className="btn btn-primary btn-sm">
+              <Database size={14} />
+              Unduh Backup .sql
+            </a>
+          </div>
         </div>
 
         <div className="card-body" style={{ padding: '0.85rem 1rem 0' }}>
@@ -129,6 +172,50 @@ export const ActivityLogsPage: React.FC = () => {
         <DataTable columns={columns} data={logs} rowKey={(l) => l.id_log} loading={loading} />
         <Pagination meta={meta} onPageChange={setPage} />
       </div>
+
+      <Modal open={restoreOpen} title="Restore Database (.sql)" onClose={() => !restoring && setRestoreOpen(false)}>
+        <form onSubmit={handleRestoreSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="alert alert-danger" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem', marginBottom: 0 }}>
+            <AlertTriangle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <strong>Peringatan:</strong> Proses restore akan menimpa tabel, data, view, function, stored procedure, dan trigger yang ada saat ini dengan isi file <code>.sql</code> yang dipilih. Pastikan Anda sudah mengunduh backup terbaru terlebih dahulu.
+            </div>
+          </div>
+
+          <div className="form-group">
+            <InputLabel required>Pilih File Backup (.sql, maks 10 MB)</InputLabel>
+            <input
+              type="file"
+              accept=".sql,application/sql,text/plain"
+              onChange={(e) => setSqlFile(e.target.files?.[0] ?? null)}
+              required
+              style={{ fontSize: '0.84rem' }}
+            />
+          </div>
+
+          <div className="form-group">
+            <InputLabel required>Ketik RESTORE untuk Konfirmasi</InputLabel>
+            <TextInput
+              value={confirmWord}
+              onChange={(e) => setConfirmWord(e.target.value)}
+              placeholder="Ketik RESTORE"
+              required
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            <SecondaryButton onClick={() => setRestoreOpen(false)} disabled={restoring}>
+              Batal
+            </SecondaryButton>
+            <DangerButton
+              type="submit"
+              disabled={restoring || !sqlFile || confirmWord.trim().toUpperCase() !== 'RESTORE'}
+            >
+              {restoring ? 'Memproses Restore...' : 'Jalankan Restore'}
+            </DangerButton>
+          </div>
+        </form>
+      </Modal>
     </AuthenticatedLayout>
   );
 };
