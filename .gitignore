@@ -20,9 +20,11 @@ frontend/dist/
 frontend/dist-ssr/
 *.tsbuildinfo
 
-# Runtime storage, cache & logs
+# Runtime storage, uploads, cache & logs
 backend/storage/rate_limits/*
 !backend/storage/rate_limits/.gitkeep
+backend/public/uploads/barang/*
+!backend/public/uploads/barang/.gitkeep
 *.log
 npm-debug.log*
 yarn-debug.log*

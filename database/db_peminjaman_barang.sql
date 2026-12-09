@@ -516,3 +516,10 @@ ALTER TABLE pengembalian
 
 UPDATE pengembalian
 SET status_denda = CASE WHEN denda > 0 THEN 'belum_lunas' ELSE 'lunas' END;
+
+-- =============================================================================
+-- 10. FOTO / GAMBAR BARANG INVENTARIS (gambar pada barang)
+-- =============================================================================
+
+ALTER TABLE barang
+    ADD COLUMN gambar VARCHAR(255) NULL AFTER keterangan;
