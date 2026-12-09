@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Contracts;
 
 use App\Filters\PeminjamanFilter;
@@ -13,6 +10,12 @@ interface PeminjamanInterface
 
     /** @return array<int, array<string, mixed>> */
     public function getLaporanForExport(PeminjamanFilter $filter): array;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getLaporanForExportByUser(int $idUser, PeminjamanFilter $filter): array;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getRecentByBarang(int $idBarang, int $limit = 10): array;
 
     /** @return array<string, mixed>|null */
     public function findStrukDetail(int $idPeminjaman): ?array;
@@ -46,4 +49,13 @@ interface PeminjamanInterface
     public function adjustBarangStock(int $idBarang, int $delta): void;
 
     public function setStatus(int $idPeminjaman, string $status): void;
+
+    /** @return array{items: array<int, array<string, mixed>>, meta: array<string, int>} */
+    public function paginateByUser(int $idUser, PeminjamanFilter $filter): array;
+
+    /** @return array<string, mixed>|null */
+    public function findStrukDetailForUser(int $idPeminjaman, int $idUser): ?array;
+
+    /** @return array<string, int> */
+    public function getUserDashboardStats(int $idUser): array;
 }
