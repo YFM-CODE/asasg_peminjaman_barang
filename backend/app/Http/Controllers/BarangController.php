@@ -1,10 +1,8 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Http\Controllers;
 
 use App\Contracts\BarangInterface;
+use App\Contracts\PeminjamanInterface;
 use App\Filters\BarangFilter;
 use App\Handlers\BarangHandler;
 use App\Http\Requests\StoreBarangRequest;
@@ -19,6 +17,7 @@ final class BarangController
 {
     public function __construct(
         private readonly BarangInterface $barangInterface,
+        private readonly PeminjamanInterface $peminjamanInterface,
         private readonly BarangHandler $handler,
         private readonly Database $db
     ) {
@@ -32,12 +31,22 @@ final class BarangController
 
     public function show(int $id): void
     {
-        $barang = $this->barangInterface->find($id);
+        $barang = $this->barangInterface->findDetail($id);
         if ($barang === null) {
             Api::error('Barang tidak ditemukan.', Response::HTTP_NOT_FOUND);
         }
 
         Api::response($barang, 'Detail barang berhasil dimuat.', Response::HTTP_OK);
+    }
+
+    public function riwayat(int $id): void
+    {
+        if ($this->barangInterface->find($id) === null) {
+            Api::error('Barang tidak ditemukan.', Response::HTTP_NOT_FOUND);
+        }
+
+        $riwayat = $this->peminjamanInterface->getRecentByBarang($id);
+        Api::response($riwayat, 'Riwayat peminjaman barang berhasil dimuat.', Response::HTTP_OK);
     }
 
     public function lookup(Request $request): void
@@ -127,6 +136,33 @@ final class BarangController
             $this->handler->deleteBarang($id);
             $this->db->commit();
             Api::response(null, 'Barang berhasil dihapus.', Response::HTTP_OK);
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    public function uploadGambar(int $id): void
+    {
+        $file = $_FILES['gambar'] ?? [];
+        $this->db->beginTransaction();
+        try {
+            $barang = $this->handler->uploadImage($id, is_array($file) ? $file : []);
+            $this->db->commit();
+            Api::response($barang, 'Foto barang berhasil diunggah.', Response::HTTP_OK);
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    public function deleteGambar(int $id): void
+    {
+        $this->db->beginTransaction();
+        try {
+            $barang = $this->handler->deleteImage($id);
+            $this->db->commit();
+            Api::response($barang, 'Foto barang berhasil dihapus.', Response::HTTP_OK);
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;

@@ -417,8 +417,12 @@ export const TransactionsPage: React.FC = () => {
           </div>
         </div>
         <div className="kpi-box" style={{ borderTopColor: 'var(--success)' }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>DENDA (HALAMAN)</div>
-          <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{formatRupiah(kpi.totalDenda)}</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+            TOTAL DENDA {dateFrom || dateTo ? 'PERIODE' : 'TERFILTER'}
+          </div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+            {formatRupiah(meta.summary?.total_denda ?? kpi.totalDenda)}
+          </div>
         </div>
       </div>
 
@@ -487,6 +491,30 @@ export const TransactionsPage: React.FC = () => {
               }}
               title="Tanggal Pinjam Sampai"
             />
+            <SecondaryButton
+              size="sm"
+              onClick={() => {
+                const today = todayStr();
+                setDateFrom(today);
+                setDateTo(today);
+                setPage(1);
+              }}
+              title="Filter & cetak transaksi hari ini"
+            >
+              Hari Ini
+            </SecondaryButton>
+            {(dateFrom || dateTo) && (
+              <SecondaryButton
+                size="sm"
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                  setPage(1);
+                }}
+              >
+                Reset Tanggal
+              </SecondaryButton>
+            )}
             <Checkbox
               label="Terlambat saja"
               checked={overdueOnly}

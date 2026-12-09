@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Database } from 'lucide-react';
 import { AuthenticatedLayout } from '../../layouts/AuthenticatedLayout';
 import { adminApi, ApiError } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -86,6 +87,10 @@ export const ActivityLogsPage: React.FC = () => {
       <div className="card">
         <div className="card-header">
           <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Audit Trail Aktivitas Backend &amp; Trigger SQL</div>
+          <a href={adminApi.backupSqlUrl()} className="btn btn-primary btn-sm">
+            <Database size={14} />
+            Unduh Backup .sql
+          </a>
         </div>
 
         <div className="card-body" style={{ padding: '0.85rem 1rem 0' }}>

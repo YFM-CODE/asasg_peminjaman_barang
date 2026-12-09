@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Handlers;
 
 use App\Contracts\BarangInterface;
@@ -110,11 +107,120 @@ final class BarangHandler
             throw $e;
         }
 
+        if (!empty($existing['gambar'])) {
+            $this->removeLocalImage((string) $existing['gambar']);
+        }
+
         $this->logAktivitasInterface->record(
             $this->auth->id(),
             'HAPUS BARANG',
             "Admin menghapus barang #{$id} ({$existing['kode_barang']} - {$existing['nama_barang']})"
         );
+    }
+
+    /**
+     * @param array<string, mixed> $file
+     * @return array<string, mixed>
+     */
+    public function uploadImage(int $id, array $file): array
+    {
+        $existing = $this->barangInterface->find($id);
+        if ($existing === null) {
+            throw new RuntimeException('Barang tidak ditemukan.', Response::HTTP_NOT_FOUND);
+        }
+
+        $error = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($error !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('File gambar wajib dipilih dan diunggah dengan benar.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $tmpPath = (string) ($file['tmp_name'] ?? '');
+        $size = (int) ($file['size'] ?? 0);
+        if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+            throw new RuntimeException('Berkas unggahan tidak valid.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $maxBytes = 2 * 1024 * 1024;
+        if ($size <= 0 || $size > $maxBytes) {
+            throw new RuntimeException('Ukuran foto barang maksimal 2 MB.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $mime = (string) $finfo->file($tmpPath);
+        $allowedMimes = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        if (!isset($allowedMimes[$mime])) {
+            throw new RuntimeException('Format foto harus JPG, PNG, atau WebP.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $uploadDir = $this->imageStorageDir();
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+            throw new RuntimeException('Gagal menyiapkan direktori penyimpanan foto.', Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $filename = 'barang_' . $id . '_' . bin2hex(random_bytes(8)) . '.' . $allowedMimes[$mime];
+        $destination = $uploadDir . DIRECTORY_SEPARATOR . $filename;
+        if (!move_uploaded_file($tmpPath, $destination)) {
+            throw new RuntimeException('Gagal menyimpan file foto ke server.', Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+
+        $relativeUrl = '/uploads/barang/' . $filename;
+        $this->barangInterface->update($id, ['gambar' => $relativeUrl]);
+
+        if (!empty($existing['gambar'])) {
+            $this->removeLocalImage((string) $existing['gambar']);
+        }
+
+        $this->logAktivitasInterface->record(
+            $this->auth->id(),
+            'UPLOAD GAMBAR BARANG',
+            "Admin mengunggah foto untuk barang #{$id} ({$existing['kode_barang']})"
+        );
+
+        return $this->barangInterface->find($id) ?? [];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteImage(int $id): array
+    {
+        $existing = $this->barangInterface->find($id);
+        if ($existing === null) {
+            throw new RuntimeException('Barang tidak ditemukan.', Response::HTTP_NOT_FOUND);
+        }
+
+        if (!empty($existing['gambar'])) {
+            $this->removeLocalImage((string) $existing['gambar']);
+        }
+
+        $this->barangInterface->update($id, ['gambar' => null]);
+
+        $this->logAktivitasInterface->record(
+            $this->auth->id(),
+            'HAPUS GAMBAR BARANG',
+            "Admin menghapus foto barang #{$id} ({$existing['kode_barang']})"
+        );
+
+        return $this->barangInterface->find($id) ?? [];
+    }
+
+    private function imageStorageDir(): string
+    {
+        return dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'barang';
+    }
+
+    private function removeLocalImage(string $relativeUrl): void
+    {
+        $filename = basename($relativeUrl);
+        if ($filename === '' || $filename === '.' || $filename === '..') {
+            return;
+        }
+        $fullPath = $this->imageStorageDir() . DIRECTORY_SEPARATOR . $filename;
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 
     /** @return array<string, mixed> */

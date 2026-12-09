@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Barcode, FileSpreadsheet, FileText, Pencil, Plus, Printer, RefreshCw, ScanLine, Search, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Barcode, Eye, FileSpreadsheet, FileText, ImagePlus, Pencil, Plus, Printer, RefreshCw, ScanLine, Search, Trash2, X } from 'lucide-react';
 import { AuthenticatedLayout } from '../../layouts/AuthenticatedLayout';
 import { adminApi, ApiError } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
@@ -9,6 +10,7 @@ import { DataTable, type Column } from '../../components/ui/DataTable';
 import { Pagination } from '../../components/ui/Pagination';
 import { Badge } from '../../components/ui/Badge';
 import { BarcodeSvg } from '../../components/ui/BarcodeSvg';
+import { BarangThumb } from '../../components/ui/BarangThumb';
 import { BarcodeLabelModal } from '../../components/admin/BarcodeLabelModal';
 import { BarcodeScannerModal } from '../../components/admin/BarcodeScannerModal';
 import { BarangUnitsModal } from '../../components/admin/BarangUnitsModal';
@@ -54,6 +56,9 @@ export const ItemsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Barang | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [saving, setSaving] = useState(false);
 
@@ -108,6 +113,9 @@ export const ItemsPage: React.FC = () => {
       ...emptyForm,
       id_kategori: categories[0] ? String(categories[0].id_kategori) : '',
     });
+    setImageFile(null);
+    setImagePreview(null);
+    setRemoveImage(false);
     setFieldErrors({});
     setModalOpen(true);
     void loadNextCode();
@@ -161,8 +169,38 @@ export const ItemsPage: React.FC = () => {
       kondisi: item.kondisi,
       keterangan: item.keterangan ?? '',
     });
+    setImageFile(null);
+    setImagePreview(item.gambar ?? null);
+    setRemoveImage(false);
     setFieldErrors({});
     setModalOpen(true);
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      notify('danger', 'Ukuran foto barang maksimal 2 MB.');
+      e.target.value = '';
+      return;
+    }
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setRemoveImage(false);
+  };
+
+  const handleClearImage = () => {
+    if (imagePreview && imagePreview.startsWith('blob:')) {
+      URL.revokeObjectURL(imagePreview);
+    }
+    setImageFile(null);
+    setImagePreview(null);
+    if (editing?.gambar) {
+      setRemoveImage(true);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -181,14 +219,27 @@ export const ItemsPage: React.FC = () => {
     };
 
     try {
+      let savedBarang: Barang;
       if (editing) {
         const res = await adminApi.updateBarang(editing.id_barang, payload);
+        savedBarang = res.data;
+        if (imageFile) {
+          const uploadRes = await adminApi.uploadBarangGambar(editing.id_barang, imageFile);
+          savedBarang = uploadRes.data;
+        } else if (removeImage) {
+          const delRes = await adminApi.deleteBarangGambar(editing.id_barang);
+          savedBarang = delRes.data;
+        }
         notify('success', `Barang ${form.kode_barang} berhasil diperbarui.`);
         if (quickResult?.id_barang === editing.id_barang) {
-          setQuickResult(res.data);
+          setQuickResult(savedBarang);
         }
       } else {
-        await adminApi.createBarang(payload);
+        const res = await adminApi.createBarang(payload);
+        savedBarang = res.data;
+        if (imageFile && savedBarang.id_barang) {
+          await adminApi.uploadBarangGambar(savedBarang.id_barang, imageFile);
+        }
         notify('success', `Barang ${form.kode_barang} berhasil ditambahkan.`);
       }
       setModalOpen(false);
@@ -240,7 +291,18 @@ export const ItemsPage: React.FC = () => {
         </div>
       ),
     },
-    { key: 'nama', header: 'Nama Barang', render: (b) => <strong>{b.nama_barang}</strong> },
+    {
+      key: 'nama',
+      header: 'Nama Barang',
+      render: (b) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <BarangThumb src={b.gambar} alt={b.nama_barang} size={42} to={`/admin/barang/${b.id_barang}`} />
+          <Link to={`/admin/barang/${b.id_barang}`} className="detail-link" title="Lihat detail barang">
+            {b.nama_barang}
+          </Link>
+        </div>
+      ),
+    },
     { key: 'kategori', header: 'Kategori', render: (b) => b.nama_kategori },
     {
       key: 'kondisi',
@@ -259,6 +321,13 @@ export const ItemsPage: React.FC = () => {
       header: 'Aksi',
       render: (b) => (
         <div style={{ display: 'flex', gap: '0.35rem' }}>
+          <Link
+            to={`/admin/barang/${b.id_barang}`}
+            className="btn btn-secondary btn-sm"
+            title="Lihat Detail Barang"
+          >
+            <Eye size={13} />
+          </Link>
           <SecondaryButton size="sm" onClick={() => setUnitsModalBarang(b)} title="Lihat Semua Barcode Unit">
             <Barcode size={13} />
             <span>{b.stok} Unit</span>
@@ -319,6 +388,7 @@ export const ItemsPage: React.FC = () => {
         {quickResult && (
           <div className="pos-lookup-result">
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+              <BarangThumb src={quickResult.gambar} alt={quickResult.nama_barang} size={54} />
               <BarcodeSvg
                 value={quickResult.barcode || quickResult.kode_barang}
                 width={1.25}
@@ -545,6 +615,38 @@ export const ItemsPage: React.FC = () => {
               placeholder="Catatan kondisi atau lokasi penyimpanan (opsional)"
             />
             <InputError message={fieldErrors.keterangan} />
+          </div>
+
+          <div className="form-group">
+            <InputLabel>Foto Barang (Opsional · JPG/PNG/WebP maks 2 MB)</InputLabel>
+            <div className="barang-upload-box">
+              <div className="barang-upload-preview">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Preview foto barang" />
+                ) : (
+                  <ImagePlus size={24} />
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageChange}
+                  style={{ fontSize: '0.82rem' }}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    {imageFile ? imageFile.name : imagePreview ? 'Foto tersimpan' : 'Belum ada foto dipilih'}
+                  </span>
+                  {imagePreview && (
+                    <SecondaryButton size="sm" onClick={handleClearImage}>
+                      <Trash2 size={13} />
+                      Hapus Foto
+                    </SecondaryButton>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
 
           {(form.barcode || form.kode_barang) && (

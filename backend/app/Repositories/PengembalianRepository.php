@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Repositories;
 
 use App\Contracts\PengembalianInterface;
@@ -119,5 +116,43 @@ final class PengembalianRepository extends BaseRepository implements Pengembalia
             'estimasi_berjalan' => (float) ($running['estimasi_berjalan'] ?? 0),
             'rekap_per_peminjam' => $rekapPeminjam,
         ];
+    }
+
+    public function getUnpaidFineByUser(int $idUser): array
+    {
+        $row = $this->db->fetchOne(
+            "SELECT
+                COUNT(pg.id_pengembalian) AS kasus_belum_lunas,
+                COALESCE(SUM(pg.denda), 0) AS total_belum_lunas
+             FROM pengembalian pg
+             INNER JOIN peminjaman p ON p.id_peminjaman = pg.id_peminjaman
+             WHERE p.id_user = ?
+               AND pg.denda > 0
+               AND pg.status_denda = 'belum_lunas'",
+            [$idUser]
+        );
+
+        return [
+            'kasus_belum_lunas' => (int) ($row['kasus_belum_lunas'] ?? 0),
+            'total_belum_lunas' => (float) ($row['total_belum_lunas'] ?? 0),
+        ];
+    }
+
+    public function getByUser(int $idUser): array
+    {
+        return $this->db->fetchAll(
+            "SELECT pg.id_pengembalian, pg.id_peminjaman, pg.tgl_kembali, pg.kondisi_kembali,
+                    pg.hari_terlambat, pg.denda, pg.status_denda, pg.tgl_bayar_denda, pg.catatan,
+                    p.jumlah, p.tgl_pinjam, p.tgl_kembali_rencana,
+                    b.kode_barang, b.nama_barang,
+                    ptg.nama_lengkap AS nama_petugas_penerima
+             FROM pengembalian pg
+             INNER JOIN peminjaman p ON p.id_peminjaman = pg.id_peminjaman
+             INNER JOIN barang b ON b.id_barang = p.id_barang
+             INNER JOIN users ptg ON ptg.id_user = pg.id_petugas
+             WHERE p.id_user = ?
+             ORDER BY pg.id_pengembalian DESC",
+            [$idUser]
+        );
     }
 }

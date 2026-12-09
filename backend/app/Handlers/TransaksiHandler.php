@@ -1,10 +1,8 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Handlers;
 
 use App\Contracts\BarangInterface;
+use App\Contracts\BarangUnitInterface;
 use App\Contracts\LogAktivitasInterface;
 use App\Contracts\PeminjamanInterface;
 use App\Contracts\PengembalianInterface;
@@ -24,6 +22,7 @@ final class TransaksiHandler
         private readonly PeminjamanInterface $peminjamanInterface,
         private readonly PengembalianInterface $pengembalianInterface,
         private readonly BarangInterface $barangInterface,
+        private readonly BarangUnitInterface $barangUnitInterface,
         private readonly UserInterface $userInterface,
         private readonly LogAktivitasInterface $logAktivitasInterface,
         private readonly Auth $auth
@@ -96,7 +95,11 @@ final class TransaksiHandler
         }
 
         $this->peminjamanInterface->approveAtomic($id, $idPetugas);
-        return $this->peminjamanInterface->findStrukDetail($id) ?? [];
+        $detail = $this->peminjamanInterface->findStrukDetail($id) ?? [];
+        if (!empty($detail['id_barang']) && !empty($detail['jumlah'])) {
+            $this->barangUnitInterface->markUnitsLoaned((int) $detail['id_barang'], (int) $detail['jumlah']);
+        }
+        return $detail;
     }
 
     /** @return array<string, mixed> */
@@ -198,6 +201,7 @@ final class TransaksiHandler
 
         // Trigger trg_pengembalian_ai otomatis menambah stok barang & mengubah status peminjaman -> dikembalikan
         $idPengembalian = $this->pengembalianInterface->create($validated);
+        $this->barangUnitInterface->markUnitsReturned((int) $pinjam['id_barang'], (int) $pinjam['jumlah']);
 
         return $this->pengembalianInterface->find($idPengembalian) ?? [];
     }
@@ -341,7 +345,10 @@ final class TransaksiHandler
             'EXPORT LAPORAN EXCEL',
             'Admin mengekspor laporan peminjaman ke Excel (' . count($rows) . ' baris)'
         );
-        Excel::download(new LaporanPeminjamanExport($rows), 'laporan-peminjaman-' . date('Ymd-His') . '.xlsx');
+        Excel::download(
+            new LaporanPeminjamanExport($rows, $filter->dateFrom, $filter->dateTo),
+            'laporan-peminjaman-' . date('Ymd-His') . '.xlsx'
+        );
     }
 
     public function exportPdf(PeminjamanFilter $filter): never
@@ -352,7 +359,7 @@ final class TransaksiHandler
             'EXPORT LAPORAN PDF',
             'Admin mengekspor laporan peminjaman ke PDF (' . count($rows) . ' baris)'
         );
-        $export = new LaporanPeminjamanExport($rows);
+        $export = new LaporanPeminjamanExport($rows, $filter->dateFrom, $filter->dateTo);
         Pdf::download($export, 'laporan-peminjaman-' . date('Ymd-His') . '.pdf', $export->title());
     }
 

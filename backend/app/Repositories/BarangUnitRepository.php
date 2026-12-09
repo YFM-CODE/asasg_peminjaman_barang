@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Repositories;
 
 use App\Contracts\BarangUnitInterface;
@@ -91,6 +88,34 @@ final class BarangUnitRepository extends BaseRepository implements BarangUnitInt
             for ($i = 0; $i < min($toRemove, count($removable)); $i++) {
                 $this->delete((int) $removable[$i]['id_unit']);
             }
+        }
+    }
+
+    public function markUnitsLoaned(int $idBarang, int $jumlah): void
+    {
+        if ($jumlah <= 0) {
+            return;
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT id_unit FROM barang_unit WHERE id_barang = ? AND status = 'tersedia' ORDER BY kode_unit ASC LIMIT ?",
+            [$idBarang, $jumlah]
+        );
+        foreach ($rows as $r) {
+            $this->db->execute("UPDATE barang_unit SET status = 'dipinjam' WHERE id_unit = ?", [(int) $r['id_unit']]);
+        }
+    }
+
+    public function markUnitsReturned(int $idBarang, int $jumlah): void
+    {
+        if ($jumlah <= 0) {
+            return;
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT id_unit FROM barang_unit WHERE id_barang = ? AND status = 'dipinjam' ORDER BY kode_unit ASC LIMIT ?",
+            [$idBarang, $jumlah]
+        );
+        foreach ($rows as $r) {
+            $this->db->execute("UPDATE barang_unit SET status = 'tersedia' WHERE id_unit = ?", [(int) $r['id_unit']]);
         }
     }
 }

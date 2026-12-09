@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Contracts;
 
 use App\Filters\PengembalianFilter;
@@ -29,4 +26,10 @@ interface PengembalianInterface
 
     /** @return array<string, mixed> */
     public function getDendaSummary(): array;
+
+    /** @return array{total_belum_lunas: float, kasus_belum_lunas: int} */
+    public function getUnpaidFineByUser(int $idUser): array;
+
+    /** @return array<int, array<string, mixed>> */
+    public function getByUser(int $idUser): array;
 }

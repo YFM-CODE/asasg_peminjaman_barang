@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Repositories;
 
 use App\Contracts\BarangInterface;
@@ -32,7 +29,7 @@ final class BarangRepository extends BaseRepository implements BarangInterface
         $orderSql = $filter->orderBySql();
         $items = $this->db->fetchAll(
             "SELECT b.id_barang, b.id_kategori, k.nama_kategori, b.kode_barang, b.barcode,
-                    b.nama_barang, b.stok, b.kondisi, b.keterangan,
+                    b.nama_barang, b.stok, b.kondisi, b.keterangan, b.gambar,
                     COALESCE(p_sum.sedang_dipinjam, 0) AS sedang_dipinjam,
                     b.stok + COALESCE(p_sum.sedang_dipinjam, 0) AS total_aset
              FROM barang b
@@ -84,9 +81,30 @@ final class BarangRepository extends BaseRepository implements BarangInterface
     {
         return $this->db->fetchOne(
             "SELECT b.id_barang, b.id_kategori, k.nama_kategori, b.kode_barang, b.barcode,
-                    b.nama_barang, b.stok, b.kondisi, b.keterangan
+                    b.nama_barang, b.stok, b.kondisi, b.keterangan, b.gambar
              FROM barang b
              INNER JOIN kategori k ON k.id_kategori = b.id_kategori
+             WHERE b.id_barang = ?
+             LIMIT 1",
+            [$id]
+        );
+    }
+
+    public function findDetail(int $id): ?array
+    {
+        return $this->db->fetchOne(
+            "SELECT b.id_barang, b.id_kategori, k.nama_kategori, b.kode_barang, b.barcode,
+                    b.nama_barang, b.stok, b.kondisi, b.keterangan, b.gambar,
+                    COALESCE(p_sum.sedang_dipinjam, 0) AS sedang_dipinjam,
+                    b.stok + COALESCE(p_sum.sedang_dipinjam, 0) AS total_aset
+             FROM barang b
+             INNER JOIN kategori k ON k.id_kategori = b.id_kategori
+             LEFT JOIN (
+                 SELECT id_barang, SUM(jumlah) AS sedang_dipinjam
+                 FROM peminjaman
+                 WHERE status = 'disetujui'
+                 GROUP BY id_barang
+             ) p_sum ON p_sum.id_barang = b.id_barang
              WHERE b.id_barang = ?
              LIMIT 1",
             [$id]
@@ -97,7 +115,7 @@ final class BarangRepository extends BaseRepository implements BarangInterface
     {
         return $this->db->fetchOne(
             "SELECT b.id_barang, b.id_kategori, k.nama_kategori, b.kode_barang, b.barcode,
-                    b.nama_barang, b.stok, b.kondisi, b.keterangan,
+                    b.nama_barang, b.stok, b.kondisi, b.keterangan, b.gambar,
                     COALESCE(p_sum.sedang_dipinjam, 0) AS sedang_dipinjam,
                     b.stok + COALESCE(p_sum.sedang_dipinjam, 0) AS total_aset
              FROM barang b

@@ -5,6 +5,7 @@ import { adminApi, ApiError } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import type {
   BarangKondisi,
+  DendaSummary,
   PaginationMeta,
   PeminjamanReportItem,
   PengembalianItem,
@@ -41,6 +42,7 @@ export const ReturnsPage: React.FC = () => {
 
   const [items, setItems] = useState<PengembalianItem[]>([]);
   const [activeLoans, setActiveLoans] = useState<PeminjamanReportItem[]>([]);
+  const [dendaSummary, setDendaSummary] = useState<DendaSummary | null>(null);
   const [meta, setMeta] = useState<PaginationMeta>({ total: 0, page: 1, per_page: 10, last_page: 1 });
   const [loading, setLoading] = useState(true);
 
@@ -67,15 +69,19 @@ export const ReturnsPage: React.FC = () => {
   const fetchReturns = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getPengembalian({
-        search,
-        date_from: dateFrom,
-        date_to: dateTo,
-        page,
-        per_page: 10,
-      });
+      const [res, sumRes] = await Promise.all([
+        adminApi.getPengembalian({
+          search,
+          date_from: dateFrom,
+          date_to: dateTo,
+          page,
+          per_page: 10,
+        }),
+        adminApi.getDendaSummary(),
+      ]);
       setItems(res.data);
       if (res.meta) setMeta(res.meta);
+      setDendaSummary(sumRes.data);
     } catch (err) {
       notify('danger', err instanceof ApiError ? err.message : 'Gagal memuat data pengembalian.');
     } finally {
@@ -299,6 +305,33 @@ export const ReturnsPage: React.FC = () => {
         { keyLabel: 'Esc', desc: 'Tutup Dialog' },
       ]}
     >
+      <div className="kpi-strip">
+        <div className="kpi-box">
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>TOTAL PENGEMBALIAN</div>
+          <div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{meta.total} data</div>
+        </div>
+        <div className="kpi-box" style={{ borderTopColor: 'var(--danger)' }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>DENDA BELUM LUNAS</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--danger)' }}>
+            {formatRupiah(Number(dendaSummary?.total_belum_lunas ?? 0))}
+          </div>
+        </div>
+        <div className="kpi-box" style={{ borderTopColor: 'var(--success)' }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>DENDA SUDAH LUNAS</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--success)' }}>
+            {formatRupiah(Number(dendaSummary?.total_lunas ?? 0))}
+          </div>
+        </div>
+        <div className="kpi-box" style={{ borderTopColor: 'var(--primary)' }}>
+          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>TOTAL KESELURUHAN DENDA</div>
+          <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>
+            {formatRupiah(
+              Number(dendaSummary?.total_belum_lunas ?? 0) + Number(dendaSummary?.total_lunas ?? 0)
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="card">
         <div className="card-header">
           <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Kelola Pengembalian &amp; Denda</div>
@@ -338,6 +371,29 @@ export const ReturnsPage: React.FC = () => {
                 setPage(1);
               }}
             />
+            <SecondaryButton
+              size="sm"
+              onClick={() => {
+                const today = todayStr();
+                setDateFrom(today);
+                setDateTo(today);
+                setPage(1);
+              }}
+            >
+              Hari Ini
+            </SecondaryButton>
+            {(dateFrom || dateTo) && (
+              <SecondaryButton
+                size="sm"
+                onClick={() => {
+                  setDateFrom('');
+                  setDateTo('');
+                  setPage(1);
+                }}
+              >
+                Reset Tanggal
+              </SecondaryButton>
+            )}
           </div>
         </div>
 

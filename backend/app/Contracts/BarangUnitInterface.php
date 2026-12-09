@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace App\Contracts;
 
 interface BarangUnitInterface
@@ -16,6 +13,10 @@ interface BarangUnitInterface
     public function findByCodeOrBarcode(string $code): ?array;
 
     public function syncUnitsToStock(int $idBarang, string $kodeBarang, string $kondisi, int $targetStok): void;
+
+    public function markUnitsLoaned(int $idBarang, int $jumlah): void;
+
+    public function markUnitsReturned(int $idBarang, int $jumlah): void;
 
     public function delete(int $idUnit): bool;
 }
