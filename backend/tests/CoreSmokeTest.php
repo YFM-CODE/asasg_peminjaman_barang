@@ -1,15 +1,17 @@
 <?php
-
-declare(strict_types=1);
-
 use App\Exports\BarangExport;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BarangController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\LogAktivitasController;
+use App\Http\Controllers\PeminjamController;
+use App\Http\Controllers\PengembalianController;
+use App\Http\Controllers\PetugasController;
 use App\Http\Controllers\TransaksiController;
 use App\Http\Controllers\UserController;
+use App\Http\Requests\AjukanPeminjamanRequest;
 use App\Http\Requests\StoreBarangRequest;
 use App\Providers\AppServiceProvider;
 use Core\Auth;
@@ -59,7 +61,11 @@ foreach ([
     KategoriController::class,
     BarangController::class,
     TransaksiController::class,
+    PengembalianController::class,
     LogAktivitasController::class,
+    BackupController::class,
+    PetugasController::class,
+    PeminjamController::class,
 ] as $controllerClass) {
     $instance = Container::make($controllerClass);
     $assert($instance instanceof $controllerClass, "Auto-wire {$controllerClass}");
@@ -86,6 +92,15 @@ $validForm = new StoreBarangRequest(new Request([
 ]));
 $validated = $validForm->validate();
 $assert($validated['stok'] === 10 && $validated['id_kategori'] === 1, 'StoreBarangRequest validates and casts fields');
+
+$pinjamForm = (new AjukanPeminjamanRequest(new Request([
+    'id_barang' => '2',
+    'jumlah' => '1',
+    'tgl_pinjam' => '2026-12-09',
+    'tgl_kembali_rencana' => '2026-12-09',
+    'catatan' => 'Uji validasi',
+])))->validate();
+$assert($pinjamForm['id_barang'] === 2 && $pinjamForm['jumlah'] === 1, 'AjukanPeminjamanRequest validates and casts fields');
 
 $invalidThrown = false;
 try {

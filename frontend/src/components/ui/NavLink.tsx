@@ -11,7 +11,7 @@ interface NavLinkProps {
 export const NavLink: React.FC<NavLinkProps> = ({ to, icon, label, onClick }) => (
   <RouterNavLink
     to={to}
-    end={to === '/admin'}
+    end={to === '/admin' || to === '/petugas' || to === '/peminjam'}
     onClick={onClick}
     className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
   >

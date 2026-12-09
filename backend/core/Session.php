@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 namespace Core;
 
 final class Session
@@ -23,12 +20,17 @@ final class Session
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
 
+        $isHttps = (
+            (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        );
+
         session_name((string) ($this->config['name'] ?? 'rpl_inv_sid'));
         session_set_cookie_params([
             'lifetime' => (int) ($this->config['lifetime'] ?? 7200),
             'path' => '/',
             'domain' => '',
-            'secure' => (bool) ($this->config['secure'] ?? false),
+            'secure' => (bool) ($this->config['secure'] ?? false) || $isHttps,
             'httponly' => true,
             'samesite' => (string) ($this->config['samesite'] ?? 'Lax'),
         ]);

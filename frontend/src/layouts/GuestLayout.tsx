@@ -13,13 +13,17 @@ export const GuestLayout: React.FC<{ title: string; subtitle?: string; children:
           <Package size={20} />
         </div>
         <div>
-          <div style={{ fontWeight: 700, fontSize: '1rem' }}>Inventaris Lab RPL</div>
-          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>SMK PGRI 2 Ponorogo</div>
+          <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--saas-text)' }}>
+            Lab RPL Inv
+          </div>
+          <div style={{ fontSize: '0.76rem', color: 'var(--saas-muted)' }}>SMK PGRI 2 Ponorogo</div>
         </div>
       </div>
-      <h1 style={{ margin: '0 0 0.25rem', fontSize: '1.3rem', fontWeight: 700 }}>{title}</h1>
+      <h1 style={{ margin: '0 0 0.25rem', fontSize: '1.28rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+        {title}
+      </h1>
       {subtitle && (
-        <p style={{ margin: '0 0 1.25rem', fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
+        <p style={{ margin: '0 0 1.25rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
           {subtitle}
         </p>
       )}

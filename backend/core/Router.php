@@ -1,9 +1,9 @@
 <?php
-
-declare(strict_types=1);
-
 namespace Core;
 
+use App\Enums\UserRole;
+use App\Http\Middleware\AuthMiddleware;
+use App\Http\Middleware\RoleMiddleware;
 use ReflectionMethod;
 use ReflectionNamedType;
 
@@ -42,7 +42,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     public function get(string $uri, array|callable $handler, array $middleware = []): void
     {
@@ -51,7 +51,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     public function post(string $uri, array|callable $handler, array $middleware = []): void
     {
@@ -60,7 +60,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     public function put(string $uri, array|callable $handler, array $middleware = []): void
     {
@@ -69,7 +69,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     public function patch(string $uri, array|callable $handler, array $middleware = []): void
     {
@@ -78,7 +78,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     public function delete(string $uri, array|callable $handler, array $middleware = []): void
     {
@@ -87,7 +87,7 @@ final class Router
 
     /**
      * @param array{0: string, 1: string}|callable $handler
-     * @param array<int, string> $middleware
+     * @param array<int, string|UserRole> $middleware
      */
     private function addRoute(string $method, string $uri, array|callable $handler, array $middleware): void
     {
@@ -97,11 +97,26 @@ final class Router
             $normalized = '/';
         }
 
+        $resolvedMiddleware = [];
+        $roles = [];
+        foreach ($middleware as $entry) {
+            if ($entry instanceof UserRole) {
+                $roles[] = $entry->value;
+            } else {
+                $resolvedMiddleware[] = $entry;
+            }
+        }
+
+        if ($roles !== []) {
+            $resolvedMiddleware[] = AuthMiddleware::class;
+            $resolvedMiddleware[] = RoleMiddleware::class . ':' . implode(',', $roles);
+        }
+
         $this->routes[] = [
             'method' => strtoupper($method),
             'pattern' => $normalized,
             'handler' => $handler,
-            'middleware' => array_merge($this->groupMiddleware, $middleware),
+            'middleware' => array_merge($this->groupMiddleware, $resolvedMiddleware),
         ];
     }
 

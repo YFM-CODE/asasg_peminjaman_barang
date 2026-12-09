@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { LogIn } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { GuestLayout } from '../layouts/GuestLayout';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/api';
@@ -29,10 +29,10 @@ export const LoginPage: React.FC = () => {
       const loggedUser = await login(username, password);
       if (loggedUser.role === 'admin') {
         navigate('/admin', { replace: true });
+      } else if (loggedUser.role === 'petugas') {
+        navigate('/petugas', { replace: true });
       } else {
-        setErrorMsg(
-          `Login berhasil sebagai "${loggedUser.role}", namun saat ini antarmuka yang tersedia baru modul Role Admin.`
-        );
+        navigate('/peminjam', { replace: true });
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -49,7 +49,7 @@ export const LoginPage: React.FC = () => {
   return (
     <GuestLayout
       title="Masuk ke Sistem"
-      subtitle="Gunakan akun administrator untuk mengelola inventaris, user, laporan, dan audit log."
+      subtitle="Gunakan akun Admin, Petugas, atau Peminjam untuk mengakses layanan inventaris Lab RPL."
     >
       {errorMsg && <div className="alert alert-danger">{errorMsg}</div>}
 
@@ -100,7 +100,15 @@ export const LoginPage: React.FC = () => {
           color: 'var(--text-muted)',
         }}
       >
-        Akun sampel SQL: <code>admin</code> / <code>admin123</code>
+        <div>Akun uji:</div>
+        <div>Admin: <code>admin</code> / <code>admin123</code></div>
+        <div>Petugas: <code>petugas1</code> / <code>petugas123</code></div>
+        <div>Peminjam: <code>siswa1</code> / <code>siswa123</code> (atau <code>siswa2</code>)</div>
+        <div style={{ marginTop: '0.65rem' }}>
+          <Link to="/" style={{ color: 'var(--saas-primary)', fontWeight: 700 }}>
+            ← Kembali ke Beranda
+          </Link>
+        </div>
       </div>
     </GuestLayout>
   );

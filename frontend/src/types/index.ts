@@ -9,6 +9,11 @@ export interface PaginationMeta {
   page: number;
   per_page: number;
   last_page: number;
+  summary?: {
+    total_transaksi: number;
+    total_unit: number;
+    total_denda: number;
+  };
 }
 
 export interface ApiResponse<T> {
@@ -47,6 +52,7 @@ export interface Barang {
   stok: number;
   kondisi: BarangKondisi;
   keterangan: string | null;
+  gambar?: string | null;
   sedang_dipinjam?: number;
   total_aset?: number;
   matched_unit?: {
@@ -57,6 +63,18 @@ export interface Barang {
     kondisi_unit: BarangKondisi;
     status_unit: 'tersedia' | 'dipinjam' | 'rusak';
   };
+}
+
+export interface BarangRiwayatItem {
+  id_peminjaman: number;
+  peminjam: string;
+  jumlah: number;
+  tgl_pinjam: string;
+  tgl_kembali_rencana: string;
+  tgl_kembali: string | null;
+  status: PeminjamanStatus;
+  hari_terlambat: number;
+  denda: number;
 }
 
 export interface BarangUnitItem {
@@ -180,6 +198,49 @@ export interface DendaSummary {
     total_denda: number;
     belum_lunas: number;
     sudah_lunas: number;
+  }>;
+}
+
+export interface PeminjamDashboardOverview {
+  stats: {
+    total_transaksi: number;
+    aktif_kuota: number;
+    maks_kuota: number;
+    menunggu: number;
+    sedang_dipinjam: number;
+    dikembalikan: number;
+    ditolak: number;
+    terlambat: number;
+  };
+  denda: {
+    kasus_belum_lunas: number;
+    total_belum_lunas: number;
+  };
+  is_blocked_by_fine: boolean;
+  can_borrow: boolean;
+}
+
+export interface PeminjamDendaResponse {
+  summary: {
+    kasus_belum_lunas: number;
+    total_belum_lunas: number;
+  };
+  items: Array<{
+    id_pengembalian: number;
+    id_peminjaman: number;
+    tgl_kembali: string;
+    kondisi_kembali: BarangKondisi;
+    hari_terlambat: number;
+    denda: number;
+    status_denda: StatusDenda;
+    tgl_bayar_denda: string | null;
+    catatan: string | null;
+    jumlah: number;
+    tgl_pinjam: string;
+    tgl_kembali_rencana: string;
+    kode_barang: string;
+    nama_barang: string;
+    nama_petugas_penerima: string;
   }>;
 }
 

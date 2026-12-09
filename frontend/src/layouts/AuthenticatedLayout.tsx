@@ -1,25 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Activity,
-  Banknote,
-  ChevronDown,
-  ClipboardList,
-  FolderTree,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Package,
-  RotateCcw,
-  Server,
-  Users,
-  X,
-} from 'lucide-react';
+import { NavLink as RouterNavLink } from 'react-router-dom';
+import { Package } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../services/api';
-import { Badge } from '../components/ui/Badge';
-import { Dropdown } from '../components/ui/Dropdown';
-import { NavLink } from '../components/ui/NavLink';
-import { ResponsiveNavLink } from '../components/ui/ResponsiveNavLink';
 
 interface AuthenticatedLayoutProps {
   title: string;
@@ -27,15 +9,34 @@ interface AuthenticatedLayoutProps {
   children: React.ReactNode;
 }
 
-const navItems = [
-  { to: '/admin', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
-  { to: '/admin/users', label: 'Manajemen User', icon: <Users size={17} /> },
-  { to: '/admin/kategori', label: 'Kategori Barang', icon: <FolderTree size={17} /> },
-  { to: '/admin/barang', label: 'Inventaris & Scan', icon: <Package size={17} /> },
-  { to: '/admin/transaksi', label: 'Peminjaman & Struk', icon: <ClipboardList size={17} /> },
-  { to: '/admin/pengembalian', label: 'Pengembalian', icon: <RotateCcw size={17} /> },
-  { to: '/admin/denda', label: 'Sistem Denda', icon: <Banknote size={17} /> },
-  { to: '/admin/log-aktivitas', label: 'Log Aktivitas', icon: <Activity size={17} /> },
+interface SidebarItem {
+  to: string;
+  label: string;
+  caption: string;
+}
+
+const adminNavItems: SidebarItem[] = [
+  { to: '/admin', label: 'Dashboard', caption: 'Ringkasan stok & audit' },
+  { to: '/admin/barang', label: 'Master Barang', caption: 'Kode, unit barcode & scan' },
+  { to: '/admin/kategori', label: 'Kategori Barang', caption: 'Klasifikasi alat praktikum' },
+  { to: '/admin/transaksi', label: 'Peminjaman & Struk', caption: 'Verifikasi, cetak & ekspor' },
+  { to: '/admin/pengembalian', label: 'Pengembalian', caption: 'Proses kembali & kondisi' },
+  { to: '/admin/denda', label: 'Sistem Denda', caption: 'Tagihan & pelunasan denda' },
+  { to: '/admin/users', label: 'Kelola Pengguna', caption: 'Akun & hak akses role' },
+  { to: '/admin/log-aktivitas', label: 'Log & Backup SQL', caption: 'Audit trail & unduh .sql' },
+];
+
+const petugasNavItems: SidebarItem[] = [
+  { to: '/petugas', label: 'Dashboard Loket', caption: 'Pantau antrean & terlambat' },
+  { to: '/petugas/transaksi', label: 'Loket Transaksi', caption: 'Setujui, kembali & struk' },
+  { to: '/petugas/denda', label: 'Loket Denda', caption: 'Pelunasan & bukti bayar' },
+  { to: '/petugas/barang', label: 'Daftar Barang', caption: 'Cek stok & scan barcode' },
+];
+
+const peminjamNavItems: SidebarItem[] = [
+  { to: '/peminjam', label: 'Dashboard Saya', caption: 'Kuota aktif & status denda' },
+  { to: '/peminjam/katalog', label: 'Katalog Alat', caption: 'Pilih & ajukan peminjaman' },
+  { to: '/peminjam/riwayat', label: 'Riwayat & Denda', caption: 'Pantau status & cetak bukti' },
 ];
 
 export const AuthenticatedLayout: React.FC<AuthenticatedLayoutProps> = ({
@@ -45,194 +46,131 @@ export const AuthenticatedLayout: React.FC<AuthenticatedLayoutProps> = ({
 }) => {
   const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [serverOnline, setServerOnline] = useState(true);
-  const [clockText, setClockText] = useState(() =>
-    new Date().toLocaleString('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  );
 
   useEffect(() => {
-    const tick = setInterval(() => {
-      setClockText(
-        new Date().toLocaleString('id-ID', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      );
-    }, 1000);
-    return () => clearInterval(tick);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const ping = () => {
-      authApi
-        .health()
-        .then(() => {
-          if (active) setServerOnline(true);
-        })
-        .catch(() => {
-          if (active) setServerOnline(false);
-        });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sidebarOpen) {
+        setSidebarOpen(false);
+      }
     };
-    ping();
-    const timer = setInterval(ping, 30000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
 
-  const handleLogout = async () => {
-    await logout();
-  };
+  const navItems =
+    user?.role === 'petugas'
+      ? petugasNavItems
+      : user?.role === 'peminjam'
+        ? peminjamNavItems
+        : adminNavItems;
+
+  const roleLabel = user?.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'User';
 
   const defaultShortcuts = shortcuts ?? [
     { keyLabel: 'F2', desc: 'Fokus Cari / Scan' },
     { keyLabel: 'Esc', desc: 'Tutup Dialog' },
   ];
 
+  const handleLogout = async () => {
+    await logout();
+  };
+
   return (
     <div className="app-shell">
       <div
-        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        className={`app-sidebar-backdrop ${sidebarOpen ? 'is-open' : ''}`}
         onClick={() => setSidebarOpen(false)}
       />
 
-      <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
-        <div className="sidebar-brand" style={{ justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-            <div className="sidebar-logo">
-              <Package size={19} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#ffffff', letterSpacing: '0.02em' }}>
-                LAB RPL · BACKOFFICE
+      <aside className={`app-sidebar ${sidebarOpen ? 'is-open' : ''}`} aria-label="Navigasi Utama">
+        <div className="sidebar-brand-box">
+          <div className="sidebar-brand-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="sidebar-logo">
+                <Package size={19} />
               </div>
-              <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>SMK PGRI 2 Ponorogo</div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--saas-text)', lineHeight: 1.2 }}>
+                  Lab RPL Inv
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--saas-muted)' }}>SMK PGRI 2 Ponorogo</div>
+              </div>
             </div>
+            <button
+              type="button"
+              className="sidebar-close-btn"
+              aria-label="Tutup Menu"
+              onClick={() => setSidebarOpen(false)}
+            >
+              ×
+            </button>
           </div>
-          <button
-            type="button"
-            className="hamburger-btn"
-            style={{ color: '#e2e8f0', borderColor: 'rgba(148,163,184,0.25)' }}
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Tutup Menu"
-          >
-            <X size={16} />
-          </button>
+          <div className="sidebar-live-pill">
+            {/* <span className={`live-dot ${serverOnline ? '' : 'offline'}`} /> */}
+            <span>
+               {roleLabel}
+            </span>
+          </div>
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => (
-            <React.Fragment key={item.to}>
-              {sidebarOpen ? (
-                <ResponsiveNavLink
-                  to={item.to}
-                  icon={item.icon}
-                  label={item.label}
-                  onNavigate={() => setSidebarOpen(false)}
-                />
-              ) : (
-                <NavLink to={item.to} icon={item.icon} label={item.label} />
-              )}
-            </React.Fragment>
+          {navItems.map((item, idx) => (
+            <RouterNavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/admin' || item.to === '/petugas' || item.to === '/peminjam'}
+              onClick={() => setSidebarOpen(false)}
+              className={({ isActive }) => `sidebar-nav-item ${isActive ? 'is-active' : ''}`}
+            >
+              <div className="sidebar-item-left">
+                <span className="sidebar-item-index">{String(idx + 1).padStart(2, '0')}</span>
+                <div className="sidebar-item-text">
+                  <div className="sidebar-item-label">{item.label}</div>
+                  <div className="sidebar-item-caption">{item.caption}</div>
+                </div>
+              </div>
+            </RouterNavLink>
           ))}
         </nav>
 
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            borderTop: '1px solid rgba(148,163,184,0.16)',
-            fontSize: '0.72rem',
-            color: '#94a3b8',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span>Terminal #ADM-01</span>
-          <span style={{ color: '#60a5fa', fontWeight: 700 }}>/yz-1</span>
+        <div className="sidebar-footer">
+          <div className="sidebar-user-card">
+            <div className="sidebar-user-name">{user?.nama_lengkap || 'Pengguna'}</div>
+            <div className="sidebar-user-meta">
+              @{user?.username || 'user'} • {roleLabel}
+            </div>
+          </div>
+          <button type="button" className="sidebar-logout-btn" onClick={handleLogout}>
+            <span>Keluar (Log Out)</span>
+          </button>
         </div>
       </aside>
 
-      <div className="main-wrapper">
-        <div className="pos-status-strip no-print">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-              <span className={`pos-dot ${serverOnline ? 'online' : 'offline'}`} />
-              {serverOnline ? 'BACKEND ONLINE' : 'BACKEND TERPUTUS'}
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#94a3b8' }}>
-              <Server size={13} />
-              DB: db_peminjaman_barang
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-            <span style={{ color: '#cbd5e1' }}>
-              Operator: <strong>{user?.nama_lengkap}</strong> ({user?.role?.toUpperCase()})
-            </span>
-            <span style={{ fontFamily: 'monospace', color: '#fde047', fontWeight: 700 }}>{clockText}</span>
-          </div>
-        </div>
-
-        <header className="topbar no-print">
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="hamburger-btn"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Buka Menu"
-            >
-              <Menu size={18} />
-            </button>
-            <h1 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, letterSpacing: '-0.01em' }}>
-              {title}
-            </h1>
-          </div>
-
-          <Dropdown
-            trigger={
-              <button type="button" className="btn btn-secondary btn-sm">
-                <span>{user?.nama_lengkap}</span>
-                <Badge variant="primary">{user?.role}</Badge>
-                <ChevronDown size={14} />
+      <div className="app-workspace">
+        <header className="breeze-header no-print">
+          <div className="breeze-header-inner">
+            <div className="header-left-group">
+              <button
+                type="button"
+                className="sidebar-mobile-trigger"
+                aria-label="Buka Menu Navigasi"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <span className="menu-bars" aria-hidden="true">
+                  <span className="bar" />
+                  <span className="bar" />
+                </span>
+                <span>MENU</span>
               </button>
-            }
-          >
-            <div
-              style={{
-                padding: '0.45rem 0.75rem',
-                borderBottom: '1px solid var(--border-soft)',
-                fontSize: '0.78rem',
-                color: 'var(--text-muted)',
-              }}
-            >
-              @{user?.username}
+              <h1 className="breeze-header-title">{title}</h1>
             </div>
-            <button
-              type="button"
-              className="dropdown-item"
-              onClick={handleLogout}
-              style={{ color: 'var(--danger)' }}
-            >
-              <LogOut size={15} />
-              <span>Keluar Sesi</span>
-            </button>
-          </Dropdown>
+            <span className={`role-badge role-${user?.role || 'peminjam'}`}>
+              Hak Akses: {roleLabel}
+            </span>
+          </div>
         </header>
 
-        <main className="page-content">{children}</main>
+        <main className="breeze-main">{children}</main>
 
         <footer className="pos-shortcut-bar no-print">
           {defaultShortcuts.map((s) => (

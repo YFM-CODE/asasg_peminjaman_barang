@@ -1,7 +1,4 @@
 <?php
-
-declare(strict_types=1);
-
 $envFile = dirname(__DIR__) . '/.env';
 if (is_file($envFile)) {
     $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
