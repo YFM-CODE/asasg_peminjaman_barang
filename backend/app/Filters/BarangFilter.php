@@ -46,9 +46,9 @@ final class BarangFilter extends BaseFilter
     protected function apply(array &$conditions, array &$params): void
     {
         if ($this->search !== '') {
-            $conditions[] = '(b.kode_barang LIKE ? OR b.barcode LIKE ? OR b.nama_barang LIKE ? OR k.nama_kategori LIKE ?)';
+            $conditions[] = '(b.kode_barang LIKE ? OR b.barcode LIKE ? OR b.nama_barang LIKE ? OR k.nama_kategori LIKE ? OR EXISTS (SELECT 1 FROM barang_unit bu WHERE bu.id_barang = b.id_barang AND (bu.kode_unit LIKE ? OR bu.barcode_unit LIKE ?)))';
             $like = '%' . $this->search . '%';
-            array_push($params, $like, $like, $like, $like);
+            array_push($params, $like, $like, $like, $like, $like, $like);
         }
 
         if ($this->idKategori !== null) {

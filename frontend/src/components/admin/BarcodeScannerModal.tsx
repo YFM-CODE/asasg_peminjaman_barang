@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
+import { BrowserMultiFormatReader } from '@zxing/browser';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Camera, Keyboard } from 'lucide-react';
 import { playScanBeep } from '../../utils/sound';
 import { Modal } from '../ui/Modal';
@@ -15,69 +16,209 @@ interface BarcodeScannerModalProps {
   onClose: () => void;
 }
 
+interface NativeBarcodeDetector {
+  detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
+}
+
+declare global {
+  interface Window {
+    BarcodeDetector?: {
+      new (options?: { formats?: string[] }): NativeBarcodeDetector;
+      getSupportedFormats?: () => Promise<string[]>;
+    };
+  }
+}
+
+function createFastZxingReader(): BrowserMultiFormatReader {
+  const hints = new Map<DecodeHintType, unknown>();
+  hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.CODE_39]);
+  hints.set(DecodeHintType.TRY_HARDER, true);
+  return new BrowserMultiFormatReader(hints);
+}
+
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   open,
   onDetected,
   onClose,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const controlsRef = useRef<IScannerControls | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onDetectedRef = useRef(onDetected);
+  const onCloseRef = useRef(onClose);
+
+  onDetectedRef.current = onDetected;
+  onCloseRef.current = onClose;
 
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [activeDeviceId, setActiveDeviceId] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState('');
 
   useEffect(() => {
+    const stopStream = () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+
     if (!open) {
-      controlsRef.current?.stop();
-      controlsRef.current = null;
+      stopStream();
       return;
     }
 
     let cancelled = false;
+    let timerId: number | null = null;
     setCameraError(null);
 
-    const startScanner = async () => {
-      try {
-        const videoDevices = await BrowserMultiFormatReader.listVideoInputDevices();
-        if (cancelled) return;
+    const finishWithCode = (rawText: string) => {
+      const text = rawText.trim();
+      if (!text || cancelled) return false;
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      playScanBeep(true);
+      stopStream();
+      onDetectedRef.current(text);
+      onCloseRef.current();
+      return true;
+    };
 
-        setDevices(videoDevices);
-        if (videoDevices.length === 0) {
-          setCameraError('Kamera tidak ditemukan pada perangkat ini. Gunakan scanner USB atau input manual di bawah.');
+    const startFocusedScanner = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setCameraError('Browser tidak mendukung akses kamera. Gunakan scanner USB atau input manual di bawah.');
           return;
         }
 
-        const activeId = selectedDeviceId || videoDevices[0].deviceId;
-        if (!selectedDeviceId && activeId) {
-          setSelectedDeviceId(activeId);
+        const constraints: MediaStreamConstraints = {
+          audio: false,
+          video: selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+            : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        };
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          const settings = videoTrack.getSettings?.();
+          if (settings?.deviceId) {
+            setActiveDeviceId(settings.deviceId);
+          }
+          // Aktifkan autofocus kontinu bila didukung kamera HP/laptop
+          videoTrack
+            .applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
+            .catch(() => {});
         }
 
-        const reader = new BrowserMultiFormatReader();
-        if (!videoRef.current) return;
+        const videoDevices = await BrowserMultiFormatReader.listVideoInputDevices();
+        if (!cancelled) {
+          setDevices(videoDevices);
+        }
 
-        const controls = await reader.decodeFromVideoDevice(
-          activeId,
-          videoRef.current,
-          (result) => {
-            if (result && !cancelled) {
-              const text = result.getText().trim();
-              if (text) {
-                playScanBeep(true);
-                controlsRef.current?.stop();
-                onDetected(text);
-                onClose();
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        await video.play();
+
+        if (!canvasRef.current) {
+          canvasRef.current = document.createElement('canvas');
+        }
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        // Gunakan BarcodeDetector bawaan Chrome (hardware-accelerated) bila tersedia, fallback ke ZXing CODE_128
+        let nativeDetector: NativeBarcodeDetector | null = null;
+        if (typeof window.BarcodeDetector === 'function') {
+          try {
+            const supported = window.BarcodeDetector.getSupportedFormats
+              ? await window.BarcodeDetector.getSupportedFormats()
+              : ['code_128'];
+            if (supported.includes('code_128')) {
+              nativeDetector = new window.BarcodeDetector({ formats: ['code_128', 'code_39'] });
+            }
+          } catch {
+            nativeDetector = null;
+          }
+        }
+        const zxingReader = createFastZxingReader();
+
+        const scanFrame = async () => {
+          if (cancelled) return;
+
+          if (video && ctx && video.readyState >= 2 && video.videoWidth > 0) {
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const cw = video.clientWidth || vw;
+            const ch = video.clientHeight || vh;
+
+            // Sesuaikan persis dengan viewport object-fit: cover agar cocok dengan kotak bidik hijau
+            const videoAspect = vw / vh;
+            const boxAspect = cw / ch;
+            let visW = vw;
+            let visH = vh;
+            let visX = 0;
+            let visY = 0;
+            if (videoAspect > boxAspect) {
+              visW = vh * boxAspect;
+              visX = (vw - visW) / 2;
+            } else {
+              visH = vw / boxAspect;
+              visY = (vh - visH) / 2;
+            }
+
+            // Kotak bidik tengah: 80% lebar x 42% tinggi (inset 29% 10%)
+            const cropW = Math.max(160, Math.round(visW * 0.8));
+            const cropH = Math.max(90, Math.round(visH * 0.42));
+            const cropX = Math.round(visX + (visW - cropW) / 2);
+            const cropY = Math.round(visY + (visH - cropH) / 2);
+
+            const targetW = Math.min(960, cropW);
+            const targetH = Math.round((targetW / cropW) * cropH);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+              canvas.width = targetW;
+              canvas.height = targetH;
+            }
+            ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, targetW, targetH);
+
+            if (nativeDetector) {
+              try {
+                const detected = await nativeDetector.detect(canvas);
+                for (const item of detected) {
+                  if (item.rawValue && finishWithCode(item.rawValue)) {
+                    return;
+                  }
+                }
+              } catch {
+                // Abaikan error frame native detector dan lanjut ke fallback ZXing
               }
             }
-          }
-        );
 
-        if (cancelled) {
-          controls.stop();
-        } else {
-          controlsRef.current = controls;
-        }
+            try {
+              const result = zxingReader.decodeFromCanvas(canvas);
+              if (finishWithCode(result.getText())) {
+                return;
+              }
+            } catch {
+              // Belum terbaca pada frame ini
+            }
+          }
+
+          if (!cancelled) {
+            timerId = window.setTimeout(() => {
+              void scanFrame();
+            }, 80);
+          }
+        };
+
+        void scanFrame();
       } catch {
         if (!cancelled) {
           setCameraError(
@@ -87,14 +228,14 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       }
     };
 
-    void startScanner();
+    void startFocusedScanner();
 
     return () => {
       cancelled = true;
-      controlsRef.current?.stop();
-      controlsRef.current = null;
+      if (timerId !== null) window.clearTimeout(timerId);
+      stopStream();
     };
-  }, [open, selectedDeviceId, onDetected, onClose]);
+  }, [open, selectedDeviceId]);
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +253,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
           <div className="form-group">
             <InputLabel>Pilih Kamera</InputLabel>
             <SelectInput
-              value={selectedDeviceId}
+              value={selectedDeviceId || activeDeviceId}
               onChange={(e) => setSelectedDeviceId(e.target.value)}
             >
               {devices.map((d, idx) => (
@@ -149,8 +290,9 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             <div
               style={{
                 position: 'absolute',
-                inset: '20% 15%',
-                border: '2px dashed rgba(99, 102, 241, 0.9)',
+                inset: '29% 10%',
+                border: '2px solid #22c55e',
+                boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.45)',
                 borderRadius: '8px',
                 pointerEvents: 'none',
               }}
@@ -164,7 +306,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
                 textAlign: 'center',
                 fontSize: '0.75rem',
                 color: '#e2e8f0',
-                background: 'rgba(15, 23, 42, 0.7)',
+                background: 'rgba(15, 23, 42, 0.78)',
                 padding: '0.25rem 0.5rem',
                 borderRadius: '6px',
                 display: 'inline-flex',
@@ -174,7 +316,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               }}
             >
               <Camera size={14} />
-              Arahkan barcode Code 128 ke kotak bidik
+              Posisikan 1 kode batang di dalam kotak hijau
             </div>
           </div>
         )}

@@ -40,9 +40,9 @@ final class PeminjamanFilter extends BaseFilter
     protected function apply(array &$conditions, array &$params): void
     {
         if ($this->search !== '') {
-            $conditions[] = '(u.nama_lengkap LIKE ? OR u.username LIKE ? OR b.nama_barang LIKE ? OR b.kode_barang LIKE ?)';
+            $conditions[] = '(u.nama_lengkap LIKE ? OR u.username LIKE ? OR b.nama_barang LIKE ? OR b.kode_barang LIKE ? OR b.barcode LIKE ? OR EXISTS (SELECT 1 FROM barang_unit bu WHERE bu.id_barang = b.id_barang AND (bu.kode_unit LIKE ? OR bu.barcode_unit LIKE ?)))';
             $like = '%' . $this->search . '%';
-            array_push($params, $like, $like, $like, $like);
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
         }
 
         if ($this->statuses !== []) {
