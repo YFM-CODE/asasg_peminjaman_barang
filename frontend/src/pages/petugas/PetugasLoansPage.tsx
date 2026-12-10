@@ -16,6 +16,7 @@ import { TextInput } from '../../components/ui/TextInput';
 import { SelectInput } from '../../components/ui/SelectInput';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { ReceiptModal } from '../../components/admin/ReceiptModal';
+import { ReturnFinePolicyBox } from '../../components/admin/ReturnFinePolicyBox';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
@@ -51,6 +52,8 @@ export const PetugasLoansPage: React.FC = () => {
   const [returnForm, setReturnForm] = useState({
     tgl_kembali: todayStr(),
     kondisi_kembali: 'baik' as BarangKondisi,
+    denda_kerusakan: '0',
+    bebas_denda_kerusakan: false,
     catatan: '',
   });
   const [saving, setSaving] = useState(false);
@@ -136,6 +139,12 @@ export const PetugasLoansPage: React.FC = () => {
         id_peminjaman: returnTarget.id_peminjaman,
         tgl_kembali: returnForm.tgl_kembali,
         kondisi_kembali: returnForm.kondisi_kembali,
+        denda_kerusakan:
+          returnForm.kondisi_kembali !== 'baik' && !returnForm.bebas_denda_kerusakan
+            ? Number(returnForm.denda_kerusakan) || 0
+            : 0,
+        bebas_denda_kerusakan:
+          returnForm.kondisi_kembali !== 'baik' && returnForm.bebas_denda_kerusakan,
         catatan: returnForm.catatan.trim() || null,
       });
       notify('success', `Pengembalian #${returnTarget.id_peminjaman} selesai diproses & stok kembali.`);
@@ -249,7 +258,13 @@ export const PetugasLoansPage: React.FC = () => {
               size="sm"
               onClick={() => {
                 setReturnTarget(r);
-                setReturnForm({ tgl_kembali: todayStr(), kondisi_kembali: 'baik', catatan: '' });
+                setReturnForm({
+      tgl_kembali: todayStr(),
+      kondisi_kembali: 'baik',
+      denda_kerusakan: '0',
+      bebas_denda_kerusakan: false,
+      catatan: '',
+    });
               }}
             >
               <RotateCcw size={13} />
@@ -450,34 +465,18 @@ export const PetugasLoansPage: React.FC = () => {
               </SelectInput>
             </div>
           </div>
-          {returnTarget && (() => {
-            const diffDays = Math.max(
-              0,
-              Math.floor(
-                (new Date(returnForm.tgl_kembali).getTime() - new Date(returnTarget.tgl_kembali_rencana).getTime()) /
-                  86400000
-              )
-            );
-            const estDenda = diffDays * returnTarget.jumlah * 2000;
-            return (
-              <div
-                style={{
-                  padding: '0.65rem 0.85rem',
-                  borderRadius: '6px',
-                  background: estDenda > 0 ? 'var(--danger-soft)' : 'var(--success-soft)',
-                  border: `1px solid ${estDenda > 0 ? '#fecaca' : '#bbf7d0'}`,
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span>Kalkulasi Denda ({diffDays} hari × {returnTarget.jumlah} unit × Rp 2.000):</span>
-                <strong style={{ color: estDenda > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                  {formatRupiah(estDenda)}
-                </strong>
-              </div>
-            );
-          })()}
+          {returnTarget && (
+            <ReturnFinePolicyBox
+              tglRencana={returnTarget.tgl_kembali_rencana}
+              tglKembali={returnForm.tgl_kembali}
+              jumlah={returnTarget.jumlah}
+              kondisiKembali={returnForm.kondisi_kembali}
+              dendaKerusakan={returnForm.denda_kerusakan}
+              bebasDendaKerusakan={returnForm.bebas_denda_kerusakan}
+              onChangeKerusakan={(val) => setReturnForm({ ...returnForm, denda_kerusakan: val })}
+              onToggleBebas={(checked) => setReturnForm({ ...returnForm, bebas_denda_kerusakan: checked })}
+            />
+          )}
           <div className="form-group">
             <InputLabel>Catatan</InputLabel>
             <TextInput

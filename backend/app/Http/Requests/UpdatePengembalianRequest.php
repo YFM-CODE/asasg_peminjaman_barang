@@ -10,6 +10,8 @@ final class UpdatePengembalianRequest extends FormRequest
         return [
             'tgl_kembali' => 'required|date',
             'kondisi_kembali' => 'required|in:baik,rusak ringan,rusak berat',
+            'denda_kerusakan' => 'nullable|numeric|min:0|max:50000000',
+            'bebas_denda_kerusakan' => 'nullable|boolean',
             'catatan' => 'nullable|string|max:255',
         ];
     }

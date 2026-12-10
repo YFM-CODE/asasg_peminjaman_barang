@@ -405,14 +405,29 @@ export const FinesPage: React.FC = () => {
             <TextInput
               value={adjustForm.catatan}
               onChange={(e) => setAdjustForm({ ...adjustForm, catatan: e.target.value })}
-              placeholder="Misal: Tambahan denda kerusakan ringan atau keringanan"
+              placeholder="Misal: Tambahan denda kerusakan ringan atau fasilitas sekolah"
             />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-            <SecondaryButton onClick={() => setAdjustTarget(null)}>Batal</SecondaryButton>
-            <PrimaryButton type="submit" disabled={saving}>
-              {saving ? 'Menyimpan...' : 'Simpan'}
-            </PrimaryButton>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <SecondaryButton
+              size="sm"
+              onClick={() =>
+                setAdjustForm({
+                  denda: '0',
+                  status_denda: 'lunas',
+                  catatan: 'Fasilitas sekolah: barang rusak tidak didenda',
+                })
+              }
+              title="Bebaskan denda kerusakan karena barang merupakan fasilitas sekolah"
+            >
+              Bebaskan Denda (Fasilitas Sekolah)
+            </SecondaryButton>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <SecondaryButton onClick={() => setAdjustTarget(null)}>Batal</SecondaryButton>
+              <PrimaryButton type="submit" disabled={saving}>
+                {saving ? 'Menyimpan...' : 'Simpan'}
+              </PrimaryButton>
+            </div>
           </div>
         </form>
       </Modal>

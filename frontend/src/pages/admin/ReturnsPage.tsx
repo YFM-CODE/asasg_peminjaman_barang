@@ -23,6 +23,7 @@ import { TextInput } from '../../components/ui/TextInput';
 import { SelectInput } from '../../components/ui/SelectInput';
 import { InputError } from '../../components/ui/InputError';
 import { ReceiptModal } from '../../components/admin/ReceiptModal';
+import { ReturnFinePolicyBox } from '../../components/admin/ReturnFinePolicyBox';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
@@ -57,6 +58,8 @@ export const ReturnsPage: React.FC = () => {
     id_peminjaman: '',
     tgl_kembali: todayStr(),
     kondisi_kembali: 'baik' as BarangKondisi,
+    denda_kerusakan: '0',
+    bebas_denda_kerusakan: false,
     catatan: '',
   });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -112,6 +115,8 @@ export const ReturnsPage: React.FC = () => {
       id_peminjaman: activeLoans[0] ? String(activeLoans[0].id_peminjaman) : '',
       tgl_kembali: todayStr(),
       kondisi_kembali: 'baik',
+      denda_kerusakan: '0',
+      bebas_denda_kerusakan: false,
       catatan: '',
     });
     setFieldErrors({});
@@ -134,10 +139,13 @@ export const ReturnsPage: React.FC = () => {
 
   const openEdit = (item: PengembalianItem) => {
     setEditing(item);
+    const isFacilityWaived = (item.catatan ?? '').includes('Fasilitas sekolah');
     setForm({
       id_peminjaman: String(item.id_peminjaman),
       tgl_kembali: item.tgl_kembali,
       kondisi_kembali: item.kondisi_kembali,
+      denda_kerusakan: String(Math.max(0, Number(item.denda ?? 0) - Number(item.hari_terlambat ?? 0) * Number(item.jumlah ?? 1) * 2000)),
+      bebas_denda_kerusakan: isFacilityWaived,
       catatan: item.catatan ?? '',
     });
     setFieldErrors({});
@@ -153,6 +161,8 @@ export const ReturnsPage: React.FC = () => {
         await adminApi.updatePengembalian(editing.id_pengembalian, {
           tgl_kembali: form.tgl_kembali,
           kondisi_kembali: form.kondisi_kembali,
+          denda_kerusakan: form.kondisi_kembali !== 'baik' && !form.bebas_denda_kerusakan ? Number(form.denda_kerusakan) || 0 : 0,
+          bebas_denda_kerusakan: form.kondisi_kembali !== 'baik' && form.bebas_denda_kerusakan,
           catatan: form.catatan.trim() || null,
         });
         notify('success', `Pengembalian #${editing.id_pengembalian} berhasil diperbarui.`);
@@ -161,6 +171,8 @@ export const ReturnsPage: React.FC = () => {
           id_peminjaman: Number(form.id_peminjaman),
           tgl_kembali: form.tgl_kembali,
           kondisi_kembali: form.kondisi_kembali,
+          denda_kerusakan: form.kondisi_kembali !== 'baik' && !form.bebas_denda_kerusakan ? Number(form.denda_kerusakan) || 0 : 0,
+          bebas_denda_kerusakan: form.kondisi_kembali !== 'baik' && form.bebas_denda_kerusakan,
           catatan: form.catatan.trim() || null,
         });
         notify('success', 'Pengembalian berhasil diproses & stok barang bertambah.');
@@ -455,34 +467,17 @@ export const ReturnsPage: React.FC = () => {
               ? { tgl_kembali_rencana: editing.tgl_kembali_rencana, jumlah: editing.jumlah }
               : activeLoans.find((l) => String(l.id_peminjaman) === form.id_peminjaman);
             if (!refLoan || !form.tgl_kembali) return null;
-            const diffDays = Math.max(
-              0,
-              Math.floor(
-                (new Date(form.tgl_kembali).getTime() - new Date(refLoan.tgl_kembali_rencana).getTime()) /
-                  86400000
-              )
-            );
-            const estDenda = diffDays * refLoan.jumlah * 2000;
             return (
-              <div
-                style={{
-                  padding: '0.65rem 0.85rem',
-                  borderRadius: '6px',
-                  background: estDenda > 0 ? 'var(--danger-soft)' : 'var(--success-soft)',
-                  border: `1px solid ${estDenda > 0 ? '#fecaca' : '#bbf7d0'}`,
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <span>
-                  Estimasi Denda ({diffDays} hari × {refLoan.jumlah} unit × Rp 2.000):
-                </span>
-                <strong style={{ color: estDenda > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                  {formatRupiah(estDenda)}
-                </strong>
-              </div>
+              <ReturnFinePolicyBox
+                tglRencana={refLoan.tgl_kembali_rencana}
+                tglKembali={form.tgl_kembali}
+                jumlah={refLoan.jumlah}
+                kondisiKembali={form.kondisi_kembali}
+                dendaKerusakan={form.denda_kerusakan}
+                bebasDendaKerusakan={form.bebas_denda_kerusakan}
+                onChangeKerusakan={(val) => setForm({ ...form, denda_kerusakan: val })}
+                onToggleBebas={(checked) => setForm({ ...form, bebas_denda_kerusakan: checked })}
+              />
             );
           })()}
 

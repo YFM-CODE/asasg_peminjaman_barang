@@ -187,10 +187,11 @@ final class TransaksiHandler
             );
         }
 
-        [$hariTerlambat, $denda] = $this->calculateLateFee(
+        [$hariTerlambat, $denda] = $this->applyReturnFinePolicy(
             (string) $pinjam['tgl_kembali_rencana'],
             (string) $validated['tgl_kembali'],
-            (int) $pinjam['jumlah']
+            (int) $pinjam['jumlah'],
+            $validated
         );
 
         $validated['id_petugas'] = $idPetugas;
@@ -222,10 +223,11 @@ final class TransaksiHandler
             throw new RuntimeException('Data peminjaman terkait tidak ditemukan.', Response::HTTP_NOT_FOUND);
         }
 
-        [$hariTerlambat, $denda] = $this->calculateLateFee(
+        [$hariTerlambat, $denda] = $this->applyReturnFinePolicy(
             (string) $pinjam['tgl_kembali_rencana'],
             (string) $validated['tgl_kembali'],
-            (int) $pinjam['jumlah']
+            (int) $pinjam['jumlah'],
+            $validated
         );
 
         $validated['hari_terlambat'] = $hariTerlambat;
@@ -233,13 +235,16 @@ final class TransaksiHandler
         if ($denda <= 0) {
             $validated['status_denda'] = 'lunas';
             $validated['tgl_bayar_denda'] = date('Y-m-d H:i:s');
+        } elseif (($existing['status_denda'] ?? 'lunas') === 'lunas' && (float) ($existing['denda'] ?? 0) <= 0) {
+            $validated['status_denda'] = 'belum_lunas';
+            $validated['tgl_bayar_denda'] = null;
         }
 
         $this->pengembalianInterface->update($id, $validated);
         $this->logAktivitasInterface->record(
             $this->auth->id(),
             'UBAH PENGEMBALIAN',
-            "Admin memperbarui pengembalian ID #{$id} (terlambat {$hariTerlambat} hari, denda Rp{$denda})"
+            "Admin memperbarui pengembalian ID #{$id} (terlambat {$hariTerlambat} hari, total denda Rp{$denda})"
         );
 
         return $this->pengembalianInterface->find($id) ?? [];
@@ -361,6 +366,41 @@ final class TransaksiHandler
         );
         $export = new LaporanPeminjamanExport($rows, $filter->dateFrom, $filter->dateTo);
         Pdf::download($export, 'laporan-peminjaman-' . date('Ymd-His') . '.pdf', $export->title());
+    }
+
+    /**
+     * Menghitung denda keterlambatan + kebijakan denda kerusakan (bisa didenda atau bebas fasilitas sekolah).
+     *
+     * @param array<string, mixed> $validated
+     * @return array{0: int, 1: float}
+     */
+    private function applyReturnFinePolicy(string $tglRencana, string $tglKembali, int $jumlah, array &$validated): array
+    {
+        [$hariTerlambat, $dendaTerlambat] = $this->calculateLateFee($tglRencana, $tglKembali, $jumlah);
+
+        $kondisi = (string) ($validated['kondisi_kembali'] ?? 'baik');
+        $isDamaged = $kondisi !== 'baik';
+        $waivedFacility = filter_var($validated['bebas_denda_kerusakan'] ?? false, FILTER_VALIDATE_BOOL);
+        $dendaKerusakan = ($isDamaged && !$waivedFacility)
+            ? max(0.0, (float) ($validated['denda_kerusakan'] ?? 0))
+            : 0.0;
+
+        unset($validated['denda_kerusakan'], $validated['bebas_denda_kerusakan']);
+
+        $rawNote = trim((string) ($validated['catatan'] ?? ''));
+        $tag = '';
+        if ($isDamaged && $waivedFacility) {
+            $tag = 'Fasilitas sekolah: barang rusak tidak didenda';
+        } elseif ($isDamaged && $dendaKerusakan > 0) {
+            $tag = 'Denda kerusakan Rp ' . number_format($dendaKerusakan, 0, ',', '.');
+        }
+
+        if ($tag !== '' && !str_contains($rawNote, $tag)) {
+            $combined = $rawNote === '' ? "[{$tag}]" : "{$rawNote} [{$tag}]";
+            $validated['catatan'] = mb_substr($combined, 0, 255);
+        }
+
+        return [$hariTerlambat, $dendaTerlambat + $dendaKerusakan];
     }
 
     /** @return array{0: int, 1: float} */
