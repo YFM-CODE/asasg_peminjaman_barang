@@ -11,8 +11,12 @@
 ![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-InnoDB-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 ![Status](https://img.shields.io/badge/3%20Role%20RBAC-Active-16A34A?style=for-the-badge)
+![Created](https://img.shields.io/badge/Created-07%20Des%202026-0F172A?style=for-the-badge)
+![Updated](https://img.shields.io/badge/Updated-09%20Des%202026-673DE6?style=for-the-badge)
 
-[Teknologi](#teknologi-utama) · [Struktur Proyek](#struktur-proyek) · [Fitur Per Role](#fitur-lengkap-3-role-rbac) · [Skema Database](#skema-database-db_peminjaman_barang) · [Endpoint API](#ringkasan-endpoint-api) · [Cara Menjalankan](#cara-menjalankan-di-lokal-windows)
+> **Dibuat:** 7 Desember 2026 · **Terakhir Diperbarui:** 9 Desember 2026 (14:01 WIB)
+
+[Teknologi](#teknologi-utama) · [Struktur Proyek](#struktur-proyek) · [Fitur Per Role](#fitur-lengkap-3-role-rbac) · [Skema Database](#skema-database-db_peminjaman_barang) · [Endpoint API](#ringkasan-endpoint-api) · [Cara Menjalankan](#cara-menjalankan-di-lokal-windows) · [Riwayat Pembaruan](#riwayat-pembaruan)
 
 </div>
 
@@ -43,15 +47,15 @@ asasg_xiirpl2_peminjaman_barang/
 ├── backend/
 │   ├── .env.example                    # Template konfigurasi environment
 │   ├── config/app.php                  # Konfigurasi aplikasi, database, session, rate limit
-│   ├── core/                           # Container DI, Router (RBAC UserRole), Request, FormRequest, Database, Model, Auth, Session, SecurityHeaders, RateLimiter, Excel, Pdf
+│   ├── core/                           # Container DI, Router (RBAC UserRole), Request, FormRequest, Database, Model, Auth, Session, SecurityHeaders, RateLimiter, Excel, Pdf, Code128
 │   ├── app/
 │   │   ├── Enums/UserRole.php          # Enum role: admin, petugas, peminjam
 │   │   ├── Contracts/                  # Interface kontrak (*Interface)
 │   │   ├── Models/                     # Definisi tabel, $fillable, $hidden, dan relasi
 │   │   ├── Repositories/               # Akses data berbasis Prepared Statements
-│   │   ├── Filters/                    # Pencarian, filter multi-nilai, rentang tanggal, sorting aman
-│   │   ├── Handlers/                   # Logika bisnis, upload foto barang, & orkestrasi ekspor
-│   │   ├── Exports/                    # BarangExport, LaporanPeminjamanExport, StrukExport, BarcodeLabelsExport
+│   │   ├── Filters/                    # Pencarian (termasuk barcode unit), filter multi-nilai, rentang tanggal, sorting aman
+│   │   ├── Handlers/                   # Logika bisnis, upload foto barang, kebijakan denda kerusakan, & orkestrasi ekspor
+│   │   ├── Exports/                    # BarangExport & LaporanPeminjamanExport (dengan Total Periode)
 │   │   ├── Providers/                  # AppServiceProvider (binding Interface -> Repository)
 │   │   └── Http/
 │   │       ├── Controllers/            # REST API Controllers (termasuk BackupController, PetugasController, PeminjamController)
@@ -69,12 +73,13 @@ asasg_xiirpl2_peminjaman_barang/
     └── src/
         ├── App.tsx                     # SPA Router dengan React.lazy code-splitting & RoleRoute guard
         ├── types/                      # Definisi tipe TypeScript API
+        ├── utils/                      # sound.ts (beep scanner) & barcodeDownload.ts (stiker PNG satuan)
         ├── services/api.ts             # Klien HTTP API (adminApi, petugasApi, peminjamApi) berbasis HttpOnly cookie
         ├── context/                    # AuthContext & ToastContext
         ├── layouts/                    # AuthenticatedLayout (sidebar fixed, drawer responsif)
         ├── components/
         │   ├── ui/                     # Button, Input, Modal, DataTable, Pagination bernomor, BarcodeSvg, BarangThumb, BarangDetailView
-        │   └── admin/                  # ReceiptModal, BarcodeLabelModal, BarcodeScannerModal, BarangUnitsModal
+        │   └── admin/                  # ReceiptModal, BarcodeLabelModal, BarcodeScannerModal, BarangUnitsModal, ReturnFinePolicyBox
         └── pages/
             ├── WelcomePage.tsx         # Halaman beranda publik bergaya SaaS
             ├── LoginPage.tsx
@@ -100,11 +105,11 @@ asasg_xiirpl2_peminjaman_barang/
 - **Master Barang, Foto & Unit Barcode (`barang`, `barang_unit`):**
   - CRUD barang dengan **auto-generate kode urut (`gap-reuse`)** serta **upload/ganti/hapus foto barang**.
   - Setiap stok unit otomatis memiliki **kode & barcode Code 128 unik** (`BRG-001-01` s.d. `BRG-001-10`).
-  - **Halaman Detail Barang (`/admin/barang/:id`):** Foto penuh, info barang, statistik stok, daftar seluruh unit barcode (dengan pagination), riwayat peminjaman + Total Denda, serta tombol *Kelola Unit* & *Cetak Label*.
-  - **Cek Barcode Cepat (`F2`)** lewat Scanner USB maupun Kamera browser, **Cetak Label Stiker A4** & **Unduh PDF**, serta ekspor **Excel (`.xlsx`) / PDF (`.pdf`)**.
-- **Peminjaman, Laporan Periode & Struk (`peminjaman`):** CRUD peminjaman (maks **3 peminjaman aktif**), **Setujui** (`FOR UPDATE`), **Tolak** dengan alasan, filter tanggal/tombol cepat **Hari Ini**, ringkasan **Total Denda Periode**, **Cetak Ulang Struk (Thermal / A5)** & **Unduh PDF**, serta export **Excel & PDF** lengkap dengan baris `TOTAL PERIODE`.
-- **Pengembalian (`pengembalian`):** CRUD pengembalian dengan **kalkulator denda live** (`Rp2.000/hari/unit`), KPI strip **Total Denda**, filter tanggal **Hari Ini**, serta trigger `trg_pengembalian_ai` untuk pemulihan stok otomatis.
-- **Sistem Denda & Pelunasan:** Ringkasan KPI, **Rekap Denda per Peminjam**, pelunasan 1 klik, penyesuaian nominal/catatan, dan status pelunasan pada struk.
+  - **Halaman Detail Barang (`/admin/barang/:id`):** Foto penuh, info barang, statistik stok, daftar seluruh unit barcode (klik unit untuk fokus 1 barcode + tombol **Unduh PNG** satuan), riwayat peminjaman + Total Denda, serta tombol *Kelola Unit* & *Cetak Label*.
+  - **Cek Barcode Cepat (`F2`)** lewat Scanner USB maupun Kamera (native `BarcodeDetector` + ZXing `CODE_128` terfokus ke kotak bidik tengah), pencarian tabel hingga level kode unit (`BRG-004-01`), **Cetak Label Stiker A4** (dengan pemilih per barang), **Unduh PDF Stiker Grid 3 Kolom**, **Unduh Stiker PNG Satuan**, serta ekspor **Excel (`.xlsx`) / PDF (`.pdf`)**.
+- **Peminjaman, Laporan Periode & Struk (`peminjaman`):** CRUD peminjaman (maks **3 peminjaman aktif**), **Setujui** (`FOR UPDATE`), **Tolak** dengan alasan, filter tanggal/tombol cepat **Hari Ini**, ringkasan **Total Denda Periode**, **Cetak Ulang Struk (Thermal / A5)** & **Unduh PDF Struk (vektor Code 128)**, serta export **Excel & PDF** lengkap dengan baris `TOTAL PERIODE`.
+- **Pengembalian (`pengembalian`):** CRUD pengembalian dengan **kalkulator denda live** (`Rp2.000/hari/unit`), opsi **Denda Kerusakan** vs **Tidak Didenda (Fasilitas Sekolah)** saat barang kembali rusak ringan/berat, KPI strip **Total Denda**, filter tanggal **Hari Ini**, serta trigger `trg_pengembalian_ai` untuk pemulihan stok otomatis.
+- **Sistem Denda & Pelunasan:** Ringkasan KPI, **Rekap Denda per Peminjam**, pelunasan 1 klik, penyesuaian nominal/catatan (termasuk tombol cepat **Bebaskan Denda Fasilitas Sekolah**), dan status pelunasan pada struk.
 - **Log Aktivitas, Backup & Restore `.sql`:** Audit trail gabungan trigger SQL + aksi operasional, tombol **Unduh Backup .sql** lengkap (struktur, data, view, function, stored procedure, trigger), serta tombol **Restore .sql** dengan modal konfirmasi keamanan (`RESTORE`).
 
 ### 2. Role Petugas (`/petugas`)
@@ -291,3 +296,12 @@ php backend/tests/CoreSmokeTest.php
 cd frontend
 npm run build
 ```
+
+---
+
+## Riwayat Pembaruan
+
+| Tanggal | Ringkasan Perubahan |
+| --- | --- |
+| **7 Des 2026** | Inisialisasi proyek, skema database `db_peminjaman_barang` (tabel, view, function, stored procedure, trigger, `barang_unit`), API & UI Role Admin, serta dokumentasi awal `README.md`. |
+| **9 Des 2026** | Penambahan Role **Petugas** & **Peminjam** (RBAC & anti-IDOR), halaman **Welcome**, **Upload Foto & Detail Barang** per role, **Laporan Periode & Total Denda** (Excel/PDF), **Pagination bernomor**, *code-splitting* Vite (`ngrok`-ready), **Restore `.sql`**, **PDF Struk & Stiker Barcode vektor Code 128**, **Unduh Stiker PNG satuan**, optimasi **Scanner Kamera terfokus** + filter kode unit (`BRG-004-01`), serta **Kebijakan Denda Kerusakan / Fasilitas Sekolah**. |
