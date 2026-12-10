@@ -164,16 +164,28 @@ export const PetugasInventoryPage: React.FC = () => {
         {quickResult && (
           <div className="pos-lookup-result">
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <BarangThumb src={quickResult.gambar} alt={quickResult.nama_barang} size={52} />
-              <BarcodeSvg
-                value={quickResult.matched_unit?.barcode_unit || quickResult.barcode || quickResult.kode_barang}
-                width={1.2}
-                height={32}
-                fontSize={10}
-                margin={2}
+              <BarangThumb
+                src={quickResult.gambar}
+                alt={quickResult.nama_barang}
+                size={52}
+                to={`/petugas/barang/${quickResult.id_barang}`}
               />
+              <Link to={`/petugas/barang/${quickResult.id_barang}`} title="Klik untuk melihat detail barang">
+                <BarcodeSvg
+                  value={quickResult.matched_unit?.barcode_unit || quickResult.barcode || quickResult.kode_barang}
+                  width={1.2}
+                  height={32}
+                  fontSize={10}
+                  margin={2}
+                />
+              </Link>
               <div>
-                <div style={{ fontWeight: 700 }}>{quickResult.nama_barang} [{quickResult.kode_barang}]</div>
+                <div style={{ fontWeight: 700 }}>
+                  <Link to={`/petugas/barang/${quickResult.id_barang}`} className="detail-link">
+                    {quickResult.nama_barang}
+                  </Link>{' '}
+                  [{quickResult.kode_barang}]
+                </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   Tersedia: <strong>{quickResult.stok}</strong> · Dipinjam: <strong>{quickResult.sedang_dipinjam ?? 0}</strong> · Kondisi: <strong>{quickResult.kondisi}</strong>
                 </div>

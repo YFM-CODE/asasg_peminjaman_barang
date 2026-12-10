@@ -28,8 +28,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ open, struk, loading
 
   const pdfUrl = struk
     ? user?.role === 'peminjam'
-      ? `/api/peminjam/peminjaman/${struk.id_peminjaman}/struk/pdf`
-      : `/api/transaksi/${struk.id_peminjaman}/struk/pdf`
+      ? `/api/peminjam/peminjaman/${struk.id_peminjaman}/struk/pdf?mode=${paperMode}`
+      : `/api/transaksi/${struk.id_peminjaman}/struk/pdf?mode=${paperMode}`
     : '#';
 
   const handlePrint = () => {

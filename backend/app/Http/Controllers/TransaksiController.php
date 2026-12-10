@@ -2,7 +2,6 @@
 namespace App\Http\Controllers;
 
 use App\Contracts\PeminjamanInterface;
-use App\Exports\StrukExport;
 use App\Filters\PeminjamanFilter;
 use App\Handlers\TransaksiHandler;
 use App\Http\Requests\RejectPeminjamanRequest;
@@ -101,11 +100,11 @@ final class TransaksiController
         Api::response($detail, 'Data struk transaksi berhasil dimuat.', Response::HTTP_OK);
     }
 
-    public function strukPdf(int $id): void
+    public function strukPdf(int $id, Request $request): void
     {
         $detail = $this->handler->getStrukDetail($id);
-        $export = new StrukExport($detail);
-        Pdf::download($export, 'struk-transaksi-' . $id . '-' . date('Ymd-His') . '.pdf', $export->title());
+        $mode = (string) $request->query('mode', '80mm');
+        Pdf::downloadReceipt($detail, 'struk-transaksi-' . $id . '-' . date('Ymd-His') . '.pdf', $mode);
     }
 
     public function exportExcel(Request $request): void

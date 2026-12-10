@@ -120,6 +120,229 @@ final class Pdf
         }
 
         $binary = self::build($export, $title);
+        self::sendPdf($binary, $safeName);
+    }
+
+    /**
+     * Membuat file PDF stiker barcode siap potong & tempel (Grid 3 kolom pada kertas A4 Portrait).
+     *
+     * @param array<int, array{code: string, nama_barang: string, nama_kategori: string}> $stickers
+     */
+    public static function downloadBarcodeStickers(array $stickers, string $filename): never
+    {
+        $pageW = 595.0;
+        $pageH = 842.0;
+        $marginX = 24.0;
+        $marginTop = 28.0;
+        $gapX = 12.0;
+        $gapY = 12.0;
+        $cols = 3;
+        $rowsPerPage = 6;
+        $cardW = ($pageW - ($marginX * 2) - ($gapX * ($cols - 1))) / $cols;
+        $cardH = 120.0;
+
+        $pagesContent = [];
+        $stream = '';
+
+        foreach ($stickers as $idx => $st) {
+            $posInPage = $idx % ($cols * $rowsPerPage);
+            if ($posInPage === 0) {
+                if ($stream !== '') {
+                    $pagesContent[] = $stream;
+                }
+                $stream = "0.28 0.33 0.41 rg BT /F2 9 Tf {$marginX} " . ($pageH - 18.0) . " Td ("
+                    . self::escapePdfText('LABEL BARCODE INVENTARIS (CODE 128) - LAB RPL SMK PGRI 2 PONOROGO') . ") Tj ET\n";
+            }
+
+            $col = $posInPage % $cols;
+            $row = intdiv($posInPage, $cols);
+            $x = $marginX + ($col * ($cardW + $gapX));
+            $topY = $pageH - $marginTop - ($row * ($cardH + $gapY));
+            $bottomY = $topY - $cardH;
+            $cx = $x + ($cardW / 2.0);
+
+            // Border putus-putus stiker
+            $stream .= "q 0.58 0.64 0.72 RG 0.7 w [3 2] 0 d {$x} {$bottomY} {$cardW} {$cardH} re S Q\n";
+
+            // Header sekolah
+            $school = 'LAB RPL · SMK PGRI 2 PONOROGO';
+            $stream .= self::centeredText($school, 'F2', 6.5, $cx, $topY - 14.0, '0.28 0.33 0.41');
+
+            // Nama barang
+            $nama = self::truncate((string) ($st['nama_barang'] ?? ''), 24);
+            $stream .= self::centeredText($nama, 'F2', 9.0, $cx, $topY - 27.0, '0.06 0.09 0.16');
+
+            // Barcode vektor Code 128
+            $code = (string) ($st['code'] ?? '');
+            $stream .= Code128::toPdfBars($code, $cx, $topY - 78.0, $cardW - 24.0, 40.0);
+
+            // Kode unit & kategori
+            $stream .= self::centeredText($code, 'F2', 8.5, $cx, $topY - 91.0, '0.06 0.09 0.16');
+            $kat = self::truncate((string) ($st['nama_kategori'] ?? ''), 26);
+            $stream .= self::centeredText($kat, 'F1', 7.0, $cx, $topY - 104.0, '0.39 0.45 0.55');
+        }
+
+        if ($stream !== '') {
+            $pagesContent[] = $stream;
+        }
+        if ($pagesContent === []) {
+            $pagesContent[] = "BT /F1 10 Tf 32 780 Td (Tidak ada label barcode.) Tj ET\n";
+        }
+
+        self::sendPdf(self::assemblePdf($pagesContent, $pageW, $pageH), $filename);
+    }
+
+    /**
+     * Membuat file PDF berbentuk Struk Transaksi (mode 80mm atau A5 Portrait).
+     *
+     * @param array<string, mixed> $struk
+     */
+    public static function downloadReceipt(array $struk, string $filename, string $mode = '80mm'): never
+    {
+        $isA5 = strtolower($mode) === 'a5';
+        $pageW = $isA5 ? 420.0 : 227.0;
+        $marginX = $isA5 ? 28.0 : 14.0;
+        $usableW = $pageW - ($marginX * 2);
+        $cx = $pageW / 2.0;
+
+        $id = str_pad((string) ($struk['id_peminjaman'] ?? 0), 5, '0', STR_PAD_LEFT);
+        $denda = (float) ($struk['denda'] ?? 0);
+        $hasReturn = ($struk['id_pengembalian'] ?? null) !== null;
+        $tarif = (float) ($struk['tarif_denda_per_hari'] ?? 2000);
+
+        $lineH = $isA5 ? 15.0 : 12.5;
+        $fontSize = $isA5 ? 9.0 : 7.5;
+        $estimatedRows = 14 + (!empty($struk['telp_peminjam']) ? 1 : 0) + (!empty($struk['catatan']) ? 1 : 0)
+            + ($hasReturn ? 7 + ($denda > 0 ? 2 : 0) : 0);
+        $contentH = 190.0 + ($estimatedRows * $lineH);
+        $pageH = $isA5 ? max(595.0, $contentH) : max(360.0, $contentH);
+
+        $y = $pageH - ($isA5 ? 28.0 : 18.0);
+        $stream = '';
+
+        // Bingkai kertas struk tipis pada A5
+        if ($isA5) {
+            $stream .= "q 0.8 0.84 0.88 RG 0.8 w [3 2] 0 d 14 14 " . ($pageW - 28.0) . " " . ($pageH - 28.0) . " re S Q\n";
+        }
+
+        // Header struk terpusat
+        $stream .= self::centeredText('LAB RPL · SMK PGRI 2 PONOROGO', 'F2', $isA5 ? 11.5 : 8.5, $cx, $y, '0.06 0.09 0.16');
+        $y -= $isA5 ? 14.0 : 11.0;
+        $stream .= self::centeredText('BUKTI PEMINJAMAN & PENGEMBALIAN ALAT', 'F1', $isA5 ? 8.5 : 6.8, $cx, $y, '0.28 0.33 0.41');
+        $y -= $isA5 ? 12.0 : 10.0;
+        $stream .= self::centeredText("No. Transaksi: #INV-{$id}", 'F1', $isA5 ? 8.5 : 6.8, $cx, $y, '0.39 0.45 0.55');
+        $y -= $isA5 ? 12.0 : 9.0;
+
+        $drawDivider = static function () use (&$stream, &$y, $marginX, $pageW, $isA5): void {
+            $stream .= "q 0.58 0.64 0.72 RG 0.6 w [3 2] 0 d {$marginX} {$y} m " . ($pageW - $marginX) . " {$y} l S Q\n";
+            $y -= $isA5 ? 13.0 : 10.5;
+        };
+
+        $drawRow = static function (string $left, string $right, bool $boldRight = false, bool $boldBoth = false) use (&$stream, &$y, $marginX, $pageW, $fontSize, $lineH, $usableW): void {
+            $maxChars = (int) floor(($usableW * 0.55) / ($fontSize * 0.52));
+            $lText = self::truncate($left, $maxChars);
+            $rText = self::truncate($right, $maxChars);
+            $lFont = $boldBoth ? 'F2' : 'F1';
+            $rFont = ($boldRight || $boldBoth) ? 'F2' : 'F1';
+            $stream .= "0.06 0.09 0.16 rg BT /{$lFont} {$fontSize} Tf {$marginX} {$y} Td (" . self::escapePdfText($lText) . ") Tj ET\n";
+            $rW = self::estimateTextWidth($rText, $fontSize);
+            $rx = max($marginX + ($usableW * 0.42), $pageW - $marginX - $rW);
+            $stream .= "0.06 0.09 0.16 rg BT /{$rFont} {$fontSize} Tf {$rx} {$y} Td (" . self::escapePdfText($rText) . ") Tj ET\n";
+            $y -= $lineH;
+        };
+
+        $drawDivider();
+        $drawRow('Status', strtoupper((string) ($struk['status'] ?? '-')), true);
+        $drawRow('Peminjam', (string) ($struk['nama_peminjam'] ?? '-') . ' (' . (string) ($struk['username_peminjam'] ?? '-') . ')');
+        if (!empty($struk['telp_peminjam'])) {
+            $drawRow('No. Telp', (string) $struk['telp_peminjam']);
+        }
+        $drawRow('Tgl Pinjam', (string) ($struk['tgl_pinjam'] ?? '-'));
+        $drawRow('Rencana Kembali', (string) ($struk['tgl_kembali_rencana'] ?? '-'));
+        $drawRow('Petugas Penyetuju', (string) ($struk['nama_petugas_penyetuju'] ?? '-'));
+
+        $drawDivider();
+        $stream .= "0.06 0.09 0.16 rg BT /F2 {$fontSize} Tf {$marginX} {$y} Td (Rincian Barang:) Tj ET\n";
+        $y -= $lineH;
+        $drawRow(
+            (string) ($struk['nama_barang'] ?? '-') . ' [' . (string) ($struk['kode_barang'] ?? '-') . ']',
+            (string) ($struk['jumlah'] ?? 0) . ' unit',
+            true
+        );
+        $drawRow(
+            'Kategori: ' . (string) ($struk['nama_kategori'] ?? '-'),
+            'Barcode: ' . (string) ($struk['barcode'] ?? $struk['kode_barang'] ?? '-')
+        );
+        if (!empty($struk['catatan'])) {
+            $cat = self::truncate('Catatan: ' . (string) $struk['catatan'], (int) floor($usableW / ($fontSize * 0.52)));
+            $stream .= "0.28 0.33 0.41 rg BT /F1 " . ($fontSize - 0.5) . " Tf {$marginX} {$y} Td (" . self::escapePdfText($cat) . ") Tj ET\n";
+            $y -= $lineH;
+        }
+
+        if ($hasReturn) {
+            $drawDivider();
+            $stream .= "0.06 0.09 0.16 rg BT /F2 {$fontSize} Tf {$marginX} {$y} Td (Data Pengembalian:) Tj ET\n";
+            $y -= $lineH;
+            $drawRow('Tgl Kembali', (string) ($struk['tgl_kembali'] ?? '-'));
+            $drawRow('Kondisi Kembali', (string) ($struk['kondisi_kembali'] ?? '-'));
+            $drawRow('Petugas Penerima', (string) ($struk['nama_petugas_penerima'] ?? '-'));
+            $drawRow('Keterlambatan', (string) ($struk['hari_terlambat'] ?? 0) . ' hari');
+            $drawRow('TOTAL DENDA', 'Rp ' . number_format($denda, 0, ',', '.'), true, true);
+            if ($denda > 0) {
+                $drawRow('Status Denda', ($struk['status_denda'] ?? '') === 'lunas' ? 'LUNAS' : 'BELUM LUNAS', true);
+                if (!empty($struk['tgl_bayar_denda'])) {
+                    $drawRow('Tgl Pelunasan', (string) $struk['tgl_bayar_denda']);
+                }
+            }
+        }
+
+        $drawDivider();
+
+        // Barcode vektor Code 128 di bagian bawah struk
+        $barcodeVal = (string) ($struk['barcode'] ?? $struk['kode_barang'] ?? '');
+        $barH = $isA5 ? 36.0 : 28.0;
+        $y -= $barH;
+        $stream .= Code128::toPdfBars($barcodeVal, $cx, $y, $usableW - 24.0, $barH);
+        $y -= 11.0;
+        $stream .= self::centeredText($barcodeVal, 'F2', $isA5 ? 8.5 : 7.0, $cx, $y, '0.06 0.09 0.16');
+        $y -= 13.0;
+
+        $stream .= self::centeredText(
+            'Tarif denda: Rp ' . number_format($tarif, 0, ',', '.') . '/hari/unit',
+            'F1',
+            $isA5 ? 7.5 : 6.5,
+            $cx,
+            $y,
+            '0.39 0.45 0.55'
+        );
+        $y -= 10.0;
+        $stream .= self::centeredText(
+            'Dicetak oleh: ' . (string) ($struk['dicetak_oleh'] ?? '-'),
+            'F1',
+            $isA5 ? 7.5 : 6.5,
+            $cx,
+            $y,
+            '0.39 0.45 0.55'
+        );
+        $y -= 10.0;
+        $stream .= self::centeredText(
+            'Waktu cetak: ' . (string) ($struk['waktu_cetak'] ?? date('Y-m-d H:i:s')),
+            'F1',
+            $isA5 ? 7.5 : 6.5,
+            $cx,
+            $y,
+            '0.39 0.45 0.55'
+        );
+
+        self::sendPdf(self::assemblePdf([$stream], $pageW, $pageH), $filename);
+    }
+
+    private static function sendPdf(string $binary, string $filename): never
+    {
+        $safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) ?: 'document.pdf';
+        if (!str_ends_with(strtolower($safeName), '.pdf')) {
+            $safeName .= '.pdf';
+        }
 
         if (!headers_sent()) {
             header('Content-Type: application/pdf');
@@ -130,6 +353,18 @@ final class Pdf
 
         echo $binary;
         exit;
+    }
+
+    private static function centeredText(string $text, string $font, float $size, float $cx, float $y, string $rgb): string
+    {
+        $estW = self::estimateTextWidth($text, $size);
+        $x = max(4.0, round($cx - ($estW / 2.0), 2));
+        return "{$rgb} rg BT /{$font} {$size} Tf {$x} {$y} Td (" . self::escapePdfText($text) . ") Tj ET\n";
+    }
+
+    private static function estimateTextWidth(string $text, float $fontSize): float
+    {
+        return mb_strlen($text) * $fontSize * 0.51;
     }
 
     /** @param array<int, string> $pagesContent */

@@ -273,21 +273,20 @@ export const ItemsPage: React.FC = () => {
       render: (b) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <code style={{ fontWeight: 700, fontSize: '0.78rem' }}>{b.kode_barang}</code>
-          <button
-            type="button"
-            onClick={() => setLabelModalItems([b])}
-            title="Klik untuk cetak label barcode"
+          <Link
+            to={`/admin/barang/${b.id_barang}`}
+            title="Klik kode batang untuk membuka detail barang & unit barcode"
             style={{
+              display: 'inline-block',
               background: '#ffffff',
               border: '1px solid var(--border-soft)',
               borderRadius: '4px',
               padding: '2px 5px',
-              cursor: 'pointer',
               width: 'fit-content',
             }}
           >
             <BarcodeSvg value={b.barcode || b.kode_barang} width={1.05} height={24} fontSize={9} margin={1} />
-          </button>
+          </Link>
         </div>
       ),
     },
@@ -388,17 +387,30 @@ export const ItemsPage: React.FC = () => {
         {quickResult && (
           <div className="pos-lookup-result">
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <BarangThumb src={quickResult.gambar} alt={quickResult.nama_barang} size={54} />
-              <BarcodeSvg
-                value={quickResult.barcode || quickResult.kode_barang}
-                width={1.25}
-                height={34}
-                fontSize={10}
-                margin={2}
+              <BarangThumb
+                src={quickResult.gambar}
+                alt={quickResult.nama_barang}
+                size={54}
+                to={`/admin/barang/${quickResult.id_barang}`}
               />
+              <Link
+                to={`/admin/barang/${quickResult.id_barang}`}
+                title="Klik kode batang untuk membuka detail barang"
+                style={{ display: 'inline-block' }}
+              >
+                <BarcodeSvg
+                  value={quickResult.matched_unit?.barcode_unit || quickResult.barcode || quickResult.kode_barang}
+                  width={1.25}
+                  height={34}
+                  fontSize={10}
+                  margin={2}
+                />
+              </Link>
               <div>
                 <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
-                  {quickResult.nama_barang}{' '}
+                  <Link to={`/admin/barang/${quickResult.id_barang}`} className="detail-link">
+                    {quickResult.nama_barang}
+                  </Link>{' '}
                   <code style={{ fontSize: '0.8rem', color: 'var(--primary)' }}>
                     [{quickResult.kode_barang}]
                   </code>

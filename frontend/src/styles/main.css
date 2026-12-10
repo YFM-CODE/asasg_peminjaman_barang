@@ -952,7 +952,7 @@ table.data-table tbody tr:hover {
   }
 
   body.printing-barcode #barcode-print-area {
-    position: fixed;
+    position: absolute;
     left: 0;
     top: 0;
     width: 100%;

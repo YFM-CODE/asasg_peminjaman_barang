@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Download } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
+import { downloadBarcodeStickerPng } from '../../utils/barcodeDownload';
 import type { ApiResponse, Barang, BarangRiwayatItem, BarangUnitItem } from '../../types';
 import { Badge } from './Badge';
 import { BarcodeSvg } from './BarcodeSvg';
 import { DataTable, type Column } from './DataTable';
+import { Modal } from './Modal';
 import { Pagination } from './Pagination';
+import { PrimaryButton } from './PrimaryButton';
+import { SecondaryButton } from './SecondaryButton';
 
 interface BarangDetailViewProps {
   idBarang: number;
@@ -49,6 +53,7 @@ export const BarangDetailView: React.FC<BarangDetailViewProps> = ({
   const [riwayat, setRiwayat] = useState<BarangRiwayatItem[]>([]);
   const [unitPage, setUnitPage] = useState(1);
   const [riwayatPage, setRiwayatPage] = useState(1);
+  const [focusedUnit, setFocusedUnit] = useState<BarangUnitItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -88,11 +93,46 @@ export const BarangDetailView: React.FC<BarangDetailViewProps> = ({
     { key: 'kode', header: 'Kode Unit', render: (u) => <code style={{ fontWeight: 700 }}>{u.kode_unit}</code> },
     {
       key: 'barcode',
-      header: 'Barcode',
-      render: (u) => <BarcodeSvg value={u.barcode_unit} width={1} height={22} fontSize={8} margin={1} />,
+      header: 'Barcode (Klik untuk Fokus)',
+      render: (u) => (
+        <button
+          type="button"
+          onClick={() => setFocusedUnit(u)}
+          title="Klik untuk memperbesar 1 barcode ini (mudah di-scan)"
+          style={{
+            background: '#ffffff',
+            border: '1px solid var(--border-soft)',
+            borderRadius: '4px',
+            padding: '2px 5px',
+            cursor: 'pointer',
+          }}
+        >
+          <BarcodeSvg value={u.barcode_unit} width={1} height={22} fontSize={8} margin={1} />
+        </button>
+      ),
     },
     { key: 'kondisi', header: 'Kondisi', render: (u) => <Badge variant={kondisiVariant(u.kondisi)}>{u.kondisi}</Badge> },
     { key: 'status', header: 'Status', render: (u) => <Badge variant={unitVariant(u.status)}>{u.status}</Badge> },
+    {
+      key: 'unduh',
+      header: 'Stiker',
+      render: (u) => (
+        <SecondaryButton
+          size="sm"
+          title={`Unduh stiker ${u.barcode_unit}.png siap tempel`}
+          onClick={() =>
+            downloadBarcodeStickerPng({
+              code: u.barcode_unit || u.kode_unit,
+              namaBarang: barang?.nama_barang || u.nama_barang,
+              namaKategori: barang?.nama_kategori || u.nama_kategori,
+            })
+          }
+        >
+          <Download size={13} />
+          Unduh PNG
+        </SecondaryButton>
+      ),
+    },
   ];
 
   const riwayatColumns: Column<BarangRiwayatItem>[] = [
@@ -168,8 +208,24 @@ export const BarangDetailView: React.FC<BarangDetailViewProps> = ({
               Kode: <code>{barang.kode_barang}</code>
             </div>
             <p className="detail-desc">{barang.keterangan || 'Tidak ada keterangan tambahan.'}</p>
-            <div className="detail-barcode">
-              <BarcodeSvg value={barang.barcode || barang.kode_barang} width={1.4} height={38} fontSize={11} margin={2} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div className="detail-barcode">
+                <BarcodeSvg value={barang.barcode || barang.kode_barang} width={1.4} height={38} fontSize={11} margin={2} />
+              </div>
+              <SecondaryButton
+                size="sm"
+                onClick={() =>
+                  downloadBarcodeStickerPng({
+                    code: barang.barcode || barang.kode_barang,
+                    namaBarang: barang.nama_barang,
+                    namaKategori: barang.nama_kategori,
+                  })
+                }
+                title="Unduh gambar stiker kode batang induk siap tempel"
+              >
+                <Download size={14} />
+                Unduh Stiker PNG
+              </SecondaryButton>
             </div>
           </div>
         </div>
@@ -228,6 +284,46 @@ export const BarangDetailView: React.FC<BarangDetailViewProps> = ({
           />
         </div>
       )}
+
+      <Modal
+        open={focusedUnit !== null}
+        title={`Stiker Unit: ${focusedUnit?.kode_unit ?? ''}`}
+        onClose={() => setFocusedUnit(null)}
+      >
+        {focusedUnit && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem' }}>
+            <div className="barcode-sticker" style={{ width: '100%', maxWidth: 340, padding: '1rem' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>
+                LAB RPL · SMK PGRI 2 PONOROGO
+              </div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 800, margin: '4px 0 8px' }}>
+                {barang.nama_barang}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <BarcodeSvg value={focusedUnit.barcode_unit} width={2.1} height={64} fontSize={14} margin={6} />
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 4 }}>
+                {barang.nama_kategori}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', width: '100%' }}>
+              <SecondaryButton onClick={() => setFocusedUnit(null)}>Tutup</SecondaryButton>
+              <PrimaryButton
+                onClick={() =>
+                  downloadBarcodeStickerPng({
+                    code: focusedUnit.barcode_unit || focusedUnit.kode_unit,
+                    namaBarang: barang.nama_barang,
+                    namaKategori: barang.nama_kategori,
+                  })
+                }
+              >
+                <Download size={15} />
+                Unduh Stiker PNG
+              </PrimaryButton>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

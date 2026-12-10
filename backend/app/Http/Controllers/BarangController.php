@@ -3,7 +3,6 @@ namespace App\Http\Controllers;
 
 use App\Contracts\BarangInterface;
 use App\Contracts\PeminjamanInterface;
-use App\Exports\BarcodeLabelsExport;
 use App\Filters\BarangFilter;
 use App\Handlers\BarangHandler;
 use App\Http\Requests\StoreBarangRequest;
@@ -186,8 +185,7 @@ final class BarangController
         $rawIds = (string) $request->query('ids', '');
         $ids = array_values(array_filter(array_map('intval', explode(',', $rawIds)), static fn (int $id): bool => $id > 0));
 
-        $rows = [];
-        $no = 1;
+        $stickers = [];
         foreach ($ids as $idBarang) {
             $barang = $this->barangInterface->find($idBarang);
             if ($barang === null) {
@@ -196,30 +194,21 @@ final class BarangController
             $units = $this->handler->getUnits($idBarang);
             if ($units !== []) {
                 foreach ($units as $u) {
-                    $rows[] = [
-                        'no' => $no++,
-                        'barcode_unit' => $u['barcode_unit'] ?: $u['kode_unit'],
-                        'kode_barang' => $barang['kode_barang'],
-                        'nama_barang' => $barang['nama_barang'],
-                        'nama_kategori' => $barang['nama_kategori'],
-                        'kondisi' => $u['kondisi'] ?? $barang['kondisi'],
-                        'status' => $u['status'] ?? 'tersedia',
+                    $stickers[] = [
+                        'code' => (string) ($u['barcode_unit'] ?: $u['kode_unit']),
+                        'nama_barang' => (string) $barang['nama_barang'],
+                        'nama_kategori' => (string) $barang['nama_kategori'],
                     ];
                 }
             } else {
-                $rows[] = [
-                    'no' => $no++,
-                    'barcode_unit' => $barang['barcode'] ?: $barang['kode_barang'],
-                    'kode_barang' => $barang['kode_barang'],
-                    'nama_barang' => $barang['nama_barang'],
-                    'nama_kategori' => $barang['nama_kategori'],
-                    'kondisi' => $barang['kondisi'],
-                    'status' => 'tersedia',
+                $stickers[] = [
+                    'code' => (string) ($barang['barcode'] ?: $barang['kode_barang']),
+                    'nama_barang' => (string) $barang['nama_barang'],
+                    'nama_kategori' => (string) $barang['nama_kategori'],
                 ];
             }
         }
 
-        $export = new BarcodeLabelsExport($rows);
-        Pdf::download($export, 'label-barcode-unit-' . date('Ymd-His') . '.pdf', $export->title());
+        Pdf::downloadBarcodeStickers($stickers, 'stiker-barcode-unit-' . date('Ymd-His') . '.pdf');
     }
 }
